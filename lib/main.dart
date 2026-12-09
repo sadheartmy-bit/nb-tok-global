@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -11,22 +13,34 @@ void main() => runApp(const MaterialApp(
 
 class Post {
   final String user;
+  final String caption;
   final String url;
   final bool isLocal;
   final bool isImage;
-  int stars;
-  bool starred;
-  List<String> comments;
 
   Post({
     required this.user,
+    required this.caption,
     required this.url,
     this.isLocal = false,
     this.isImage = false,
-    this.stars = 120,
-    this.starred = false,
-    List<String>? comments,
-  }) : comments = comments ?? ['दामी छ NB Tok! 🔥', 'कति राम्रो ❤️'];
+  });
+
+  Map<String, dynamic> toJson() => {
+        'user': user,
+        'caption': caption,
+        'url': url,
+        'isLocal': isLocal,
+        'isImage': isImage,
+      };
+
+  factory Post.fromJson(Map<String, dynamic> j) => Post(
+        user: j['user'] ?? '@nbtok',
+        caption: j['caption'] ?? 'NB Tok Global ⭐',
+        url: j['url'] ?? '',
+        isLocal: j['isLocal'] ?? false,
+        isImage: j['isImage'] ?? false,
+      );
 }
 
 class MainApp extends StatefulWidget {
@@ -36,71 +50,103 @@ class MainApp extends StatefulWidget {
 }
 
 class _MainAppState extends State<MainApp> {
-  int tab = 0;
-  String userName = 'NB Tok User';
-  String userHandle = '@nbtok_official';
-  File? profilePic;
+  int tab = 0; // 0 = Home, 1 = Profile
+  String? profilePicPath;
   final picker = ImagePicker();
+  List<Post> posts = [];
 
-  final List<Post> posts = [
-    Post(
-      user: '@nbtok_1',
-      url: 'https://googleapis.com',
-      stars: 1250,
-    ),
-    Post(
-      user: '@nbtok_2',
-      url: 'https://googleapis.com',
-      stars: 840,
-    ),
-    Post(
-      user: '@nbtok_3',
-      url: 'https://googleapis.com',
-      stars: 2100,
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    loadSavedData();
+  }
 
-  Future<void> uploadMedia(bool isVideo) async {
-    final XFile? file = isVideo
-        ? await picker.pickVideo(source: ImageSource.gallery)
-        : await picker.pickImage(source: ImageSource.gallery);
-    if (file != null) {
-      setState(() {
-        posts.insert(
-          0,
+  Future<void> loadSavedData() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedPic = prefs.getString('profile_pic');
+    final savedPosts = prefs.getString('saved_posts');
+
+    setState(() {
+      if (savedPic != null && File(savedPic).existsSync()) {
+        profilePicPath = savedPic;
+      }
+      if (savedPosts != null) {
+        final List decoded = jsonDecode(savedPosts);
+        posts = decoded
+            .map((e) => Post.fromJson(e))
+            .where((p) => !p.isLocal || File(p.url).existsSync())
+            .toList();
+      }
+      if (posts.isEmpty) {
+        posts = [
           Post(
-            user: userHandle,
-            url: file.path,
-            isLocal: true,
-            isImage: !isVideo,
-            stars: 1,
+            user: '@nbtok_1',
+            caption: 'NB Tok Global ⭐',
+            url: 'https://github.io',
           ),
-        );
+        ];
+      }
+    });
+  }
+
+  Future<void> savePosts() async {
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(posts.map((e) => e.toJson()).toList());
+    await prefs.setString('saved_posts', encoded);
+  }
+
+  Future<String> savePermanent(XFile xfile, String ext) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final path = '${dir.path}/nb_${DateTime.now().millisecondsSinceEpoch}.$ext';
+    await xfile.saveTo(path);
+    return path;
+  }
+
+  Future<void> pickMedia(ImageSource source, bool isVideo) async {
+    final XFile? file = isVideo
+        ? await picker.pickVideo(source: source)
+        : await picker.pickImage(source: source, imageQuality: 85);
+    if (file == null || !mounted) return;
+
+    final savedPath = await savePermanent(file, isVideo ? 'mp4' : 'jpg');
+    if (!mounted) return;
+
+    final Post? created = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PostPreviewScreen(filePath: savedPath, isVideo: isVideo),
+      ),
+    );
+
+    if (created != null) {
+      setState(() {
+        posts.insert(0, created);
         tab = 0;
       });
+      await savePosts();
     }
   }
 
-  void showUploadMenu() {
+  void showCameraOptions() {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.grey[900],
       builder: (_) => SafeArea(
         child: Wrap(children: [
           ListTile(
-            leading: const Icon(Icons.videocam, color: Colors.amber),
-            title: const Text('भिडियो अपलोड गर्नुहोस्', style: TextStyle(color: Colors.white)),
+            leading: const Icon(Icons.videocam_rounded, color: Colors.redAccent, size: 30),
+            title: const Text('क्यामेराबाट भिडियो खिच्नुहोस्', style: TextStyle(color: Colors.white)),
             onTap: () {
               Navigator.pop(context);
-              uploadMedia(true);
+              pickMedia(ImageSource.camera, true);
             },
           ),
           ListTile(
-            leading: const Icon(Icons.image, color: Colors.amber),
-            title: const Text('फोटो अपलोड गर्नुहोस्', style: TextStyle(color: Colors.white)),
+            leading: const Icon(Icons.camera_alt_rounded, color: Colors.cyanAccent, size: 30),
+            title: const Text('क्यामेराबाट फोटो खिच्नुहोस्', style: TextStyle(color: Colors.white)),
             onTap: () {
               Navigator.pop(context);
-              uploadMedia(false);
+              pickMedia(ImageSource.camera, false);
             },
           ),
         ]),
@@ -108,9 +154,68 @@ class _MainAppState extends State<MainApp> {
     );
   }
 
-  Future<void> pickProfilePic() async {
-    final XFile? img = await picker.pickImage(source: ImageSource.gallery);
-    if (img != null) setState(() => profilePic = File(img.path));
+  void showGalleryOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.grey[900],
+      builder: (_) => SafeArea(
+        child: Wrap(children: [
+          ListTile(
+            leading: const Icon(Icons.video_library_rounded, color: Colors.pinkAccent, size: 30),
+            title: const Text('ग्यालरीबाट भिडियो छान्नुहोस्', style: TextStyle(color: Colors.white)),
+            onTap: () {
+              Navigator.pop(context);
+              pickMedia(ImageSource.gallery, true);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_rounded, color: Colors.greenAccent, size: 30),
+            title: const Text('ग्यालरीबाट फोटो छान्नुहोस्', style: TextStyle(color: Colors.white)),
+            onTap: () {
+              Navigator.pop(context);
+              pickMedia(ImageSource.gallery, false);
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> setProfilePhoto(ImageSource source) async {
+    final XFile? img = await picker.pickImage(source: source, imageQuality: 80);
+    if (img != null) {
+      final path = await savePermanent(img, 'jpg');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('profile_pic', path);
+      if (mounted) setState(() => profilePicPath = path);
+    }
+  }
+
+  void showProfileOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.grey[900],
+      builder: (_) => SafeArea(
+        child: Wrap(children: [
+          ListTile(
+            leading: const Icon(Icons.camera_alt, color: Colors.cyanAccent),
+            title: const Text('क्यामेराबाट फोटो खिच्नुहोस्', style: TextStyle(color: Colors.white)),
+            onTap: () {
+              Navigator.pop(context);
+              setProfilePhoto(ImageSource.camera);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library, color: Colors.greenAccent),
+            title: const Text('ग्यालरीबाट फोटो छान्नुहोस्', style: TextStyle(color: Colors.white)),
+            onTap: () {
+              Navigator.pop(context);
+              setProfilePhoto(ImageSource.gallery);
+            },
+          ),
+        ]),
+      ),
+    );
   }
 
   @override
@@ -121,73 +226,202 @@ class _MainAppState extends State<MainApp> {
           ? PageView.builder(
               scrollDirection: Axis.vertical,
               itemCount: posts.length,
-              itemBuilder: (_, i) => PostView(post: posts[i]),
+              itemBuilder: (_, i) => PostView(key: ValueKey(posts[i].url), post: posts[i]),
             )
           : buildProfile(),
       bottomNavigationBar: BottomNavigationBar(
+        type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.black,
-        selectedItemColor: Colors.amber,
-        unselectedItemColor: Colors.white70,
-        currentIndex: tab,
+        selectedItemColor: Colors.white,
+        unselectedItemColor: Colors.white60,
+        currentIndex: tab == 0 ? 0 : 3,
         onTap: (i) {
-          if (i == 1) {
-            showUploadMenu();
-          } else {
-            setState(() => tab = i == 2 ? 1 : 0);
+          if (i == 0) {
+            setState(() => tab = 0);
+          } else if (i == 1) {
+            showCameraOptions();
+          } else if (i == 2) {
+            showGalleryOptions();
+          } else if (i == 3) {
+            setState(() => tab = 1);
           }
         },
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'होम'),
-          BottomNavigationBarItem(icon: Icon(Icons.add_box, size: 32), label: 'पोस्ट'),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'प्रोफाइल'),
+        items: [
+          const BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'होम'),
+          BottomNavigationBarItem(
+            icon: Container(
+              width: 46,
+              height: 30,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF00F2EA), Color(0xFFFF0050)],
+                ),
+              ),
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.videocam_rounded, color: Colors.black, size: 20),
+              ),
+            ),
+            label: 'क्यामेरा',
+          ),
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.add_photo_alternate_rounded, color: Color(0xFF00F2EA), size: 28),
+            label: 'अपलोड',
+          ),
+          const BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'प्रोफाइल'),
         ],
       ),
     );
   }
 
   Widget buildProfile() {
-    final myPosts = posts.where((p) => p.user == userHandle).toList();
+    final myPosts = posts.where((p) => p.user == '@nbtok_official').toList();
     return SafeArea(
       child: Column(children: [
         const SizedBox(height: 25),
         GestureDetector(
-          onTap: pickProfilePic,
-          child: CircleAvatar(
-            radius: 48,
-            backgroundColor: Colors.amber,
-            backgroundImage: profilePic != null ? FileImage(profilePic!) : null,
-            child: profilePic == null ? const Icon(Icons.camera_alt, size: 36, color: Colors.black) : null,
+          onTap: showProfileOptions,
+          child: Stack(
+            alignment: Alignment.bottomRight,
+            children: [
+              CircleAvatar(
+                radius: 50,
+                backgroundColor: Colors.grey[800],
+                backgroundImage: profilePicPath != null ? FileImage(File(profilePicPath!)) : null,
+                child: profilePicPath == null ? const Icon(Icons.person, size: 50, color: Colors.white) : null,
+              ),
+              const CircleAvatar(
+                radius: 16,
+                backgroundColor: Color(0xFF00F2EA),
+                child: Icon(Icons.camera_alt, size: 18, color: Colors.black),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 10),
-        Text(userName, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-        Text(userHandle, style: const TextStyle(color: Colors.grey)),
-        const SizedBox(height: 8),
-        const Text('प्रोफाइल फोटो फेर्न गोलो आइकनमा थिच्नुहोस्', style: TextStyle(color: Colors.amber, fontSize: 12)),
-        const Divider(color: Colors.grey, height: 30),
+        const Text('NB Tok User', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+        const Text('@nbtok_official', style: TextStyle(color: Colors.grey)),
+        const Divider(color: Colors.grey, height: 28),
         Text('मेरा पोस्टहरू (${myPosts.length})', style: const TextStyle(color: Colors.white, fontSize: 16)),
         const SizedBox(height: 10),
         Expanded(
-          child: myPosts.isEmpty
-              ? const Center(child: Text('अहिलेसम्म कुनै पोस्ट छैन', style: TextStyle(color: Colors.grey)))
-              : GridView.builder(
-                  padding: const EdgeInsets.all(8),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    crossAxisSpacing: 4,
-                    mainAxisSpacing: 4,
+          child: GridView.builder(
+            padding: const EdgeInsets.all(8),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 4,
+              mainAxisSpacing: 4,
+            ),
+            itemCount: myPosts.length,
+            itemBuilder: (_, i) {
+              final p = myPosts[i];
+              return Container(
+                color: Colors.grey[900],
+                child: p.isImage
+                    ? Image.file(File(p.url), fit: BoxFit.cover)
+                    : const Center(child: Icon(Icons.play_circle_fill, color: Color(0xFF00F2EA), size: 40)),
+              );
+            },
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class PostPreviewScreen extends StatefulWidget {
+  final String filePath;
+  final bool isVideo;
+  const PostPreviewScreen({super.key, required this.filePath, required this.isVideo});
+  @override
+  State<PostPreviewScreen> createState() => _PostPreviewScreenState();
+}
+
+class _PostPreviewScreenState extends State<PostPreviewScreen> {
+  VideoPlayerController? vc;
+  final captionCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isVideo) {
+      vc = VideoPlayerController.file(File(widget.filePath))
+        ..initialize().then((_) {
+          if (mounted) {
+            setState(() {
+              vc!.play();
+              vc!.setLooping(true);
+            });
+          }
+        });
+    }
+  }
+
+  @override
+  void dispose() {
+    vc?.dispose();
+    captionCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        iconTheme: const IconThemeData(color: Colors.white),
+        title: const Text('नयाँ पोस्ट', style: TextStyle(color: Colors.white)),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF0050)),
+              onPressed: () {
+                Navigator.pop(
+                  context,
+                  Post(
+                    user: '@nbtok_official',
+                    caption: captionCtrl.text.trim().isEmpty ? 'NB Tok Global ⭐' : captionCtrl.text.trim(),
+                    url: widget.filePath,
+                    isLocal: true,
+                    isImage: !widget.isVideo,
                   ),
-                  itemCount: myPosts.length,
-                  itemBuilder: (_, i) {
-                    final p = myPosts[i];
-                    return Container(
-                      color: Colors.grey[900],
-                      child: p.isImage
-                          ? Image.file(File(p.url), fit: BoxFit.cover)
-                          : const Center(child: Icon(Icons.play_circle_fill, color: Colors.amber, size: 40)),
-                    );
-                  },
-                ),
+                );
+              },
+              child: const Text('POST गर्नुहोस्', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ),
+        ],
+      ),
+      body: Column(children: [
+        Expanded(
+          child: Center(
+            child: widget.isVideo
+                ? (vc != null && vc!.value.isInitialized
+                    ? AspectRatio(aspectRatio: vc!.value.aspectRatio, child: VideoPlayer(vc!))
+                    : const CircularProgressIndicator(color: Color(0xFF00F2EA)))
+                : Image.file(File(widget.filePath), fit: BoxFit.contain),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TextField(
+            controller: captionCtrl,
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(
+              hintText: 'क्याप्सन लेख्नुहोस्...',
+              hintStyle: TextStyle(color: Colors.grey),
+              filled: true,
+              fillColor: Color(0xFF1E1E1E),
+              border: OutlineInputBorder(),
+            ),
+          ),
         ),
       ]),
     );
@@ -204,7 +438,6 @@ class PostView extends StatefulWidget {
 class _PostViewState extends State<PostView> {
   VideoPlayerController? c;
   String err = '';
-  final tc = TextEditingController();
 
   @override
   void initState() {
@@ -230,62 +463,7 @@ class _PostViewState extends State<PostView> {
   @override
   void dispose() {
     c?.dispose();
-    tc.dispose();
     super.dispose();
-  }
-
-  void commentBox() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.grey[900],
-      builder: (_) => StatefulBuilder(
-        builder: (_, setM) => Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(children: [
-            Expanded(
-              child: ListView(
-                children: widget.post.comments
-                    .map((m) => ListTile(title: Text(m, style: const TextStyle(color: Colors.white))))
-                    .toList(),
-              ),
-            ),
-            Wrap(
-              spacing: 10,
-              children: ['🔥', '❤️', '😂', '⭐', '👏']
-                  .map((s) => GestureDetector(
-                        onTap: () => tc.text += s,
-                        child: Text(s, style: const TextStyle(fontSize: 26)),
-                      ))
-                  .toList(),
-            ),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: tc,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    hintText: 'कमेन्ट लेख्नुहोस्...',
-                    hintStyle: TextStyle(color: Colors.grey),
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.send, color: Colors.amber),
-                onPressed: () {
-                  if (tc.text.isNotEmpty) {
-                    setM(() {
-                      widget.post.comments.add(tc.text);
-                      tc.clear();
-                    });
-                    setState(() {});
-                  }
-                },
-              ),
-            ]),
-          ]),
-        ),
-      ),
-    );
   }
 
   @override
@@ -301,37 +479,14 @@ class _PostViewState extends State<PostView> {
           child: Center(child: AspectRatio(aspectRatio: c!.value.aspectRatio, child: VideoPlayer(c!))),
         )
       else
-        const Center(child: CircularProgressIndicator(color: Colors.amber)),
+        const Center(child: CircularProgressIndicator(color: Color(0xFF00F2EA))),
       Positioned(
         bottom: 25,
         left: 16,
         child: Text(
-          '${widget.post.user}\nNB Tok Global ⭐',
+          '${widget.post.user}\n${widget.post.caption}',
           style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
         ),
-      ),
-      Positioned(
-        bottom: 30,
-        right: 12,
-        child: Column(children: [
-          IconButton(
-            icon: Icon(Icons.star_rounded, color: widget.post.starred ? Colors.amber : Colors.white, size: 42),
-            onPressed: () => setState(() {
-              widget.post.starred = !widget.post.starred;
-              widget.post.starred ? widget.post.stars++ : widget.post.stars--;
-            }),
-          ),
-          Text('${widget.post.stars}', style: const TextStyle(color: Colors.white)),
-          IconButton(
-            icon: const Icon(Icons.comment, color: Colors.white, size: 34),
-            onPressed: commentBox,
-          ),
-          Text('${widget.post.comments.length}', style: const TextStyle(color: Colors.white)),
-          IconButton(
-            icon: const Icon(Icons.share, color: Colors.white, size: 34),
-            onPressed: () => Share.share('NB Tok Global हेर्नुहोस्! ${widget.post.url}'),
-          ),
-        ]),
       ),
     ]);
   }
