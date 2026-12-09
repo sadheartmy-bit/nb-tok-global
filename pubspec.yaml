@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   video_player: ^2.8.2
+  share_plus: ^10.0.0
 
 flutter:
   uses-material-design: true
