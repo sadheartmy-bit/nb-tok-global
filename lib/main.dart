@@ -8,16 +8,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const MaterialApp(debugShowCheckedModeBanner: false, home: MainApp()));
 
-class Post {
-  final String user, caption, url;
-  final bool isLocal, isImage;
-  Post({required this.user, required this.caption, required this.url, this.isLocal = false, this.isImage = false});
+const Map<String, List<double>> effectsMap = {
+  'Normal': [1.0,0,0,0,0, 0,1.0,0,0,0, 0,0,1.0,0,0, 0,0,0,1.0,0],
+  'Warm':   [1.2,0,0,0,15, 0,1.05,0,0,5, 0,0,0.85,0,0, 0,0,0,1,0],
+  'Cool':   [0.85,0,0,0,0, 0,1.0,0,0,5, 0,0,1.25,0,15, 0,0,0,1,0],
+  'B&W':    [0.33,0.59,0.11,0,0, 0.33,0.59,0.11,0,0, 0.33,0.59,0.11,0,0, 0,0,0,1,0],
+  'Vivid':  [1.3,0,0,0,0, 0,1.3,0,0,0, 0,0,1.3,0,0, 0,0,0,1,0],
+  'Vintage':[0.9,0.4,0.2,0,0, 0.2,0.8,0.2,0,0, 0.1,0.3,0.6,0,0, 0,0,0,1,0],
+};
 
-  Map<String, dynamic> toJson() => {'user': user, 'caption': caption, 'url': url, 'isLocal': isLocal, 'isImage': isImage};
+class Post {
+  final String user, caption, url, effect;
+  final bool isLocal, isImage;
+  Post({required this.user, required this.caption, required this.url, this.effect = 'Normal', this.isLocal = false, this.isImage = false});
+
+  Map<String, dynamic> toJson() => {'user': user, 'caption': caption, 'url': url, 'effect': effect, 'isLocal': isLocal, 'isImage': isImage};
   factory Post.fromJson(Map<String, dynamic> j) => Post(
         user: j['user'] ?? '@nbtok',
         caption: j['caption'] ?? 'NB Tok Global ⭐',
         url: j['url'] ?? '',
+        effect: j['effect'] ?? 'Normal',
         isLocal: j['isLocal'] ?? false,
         isImage: j['isImage'] ?? false,
       );
@@ -83,22 +93,27 @@ class _MainAppState extends State<MainApp> {
     }
   }
 
-  void openSheet(ImageSource src) {
+  void openCameraChoice() {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.grey[900],
       builder: (_) => SafeArea(
         child: Wrap(children: [
-          ListTile(
-            leading: const Icon(Icons.videocam, color: Colors.redAccent),
-            title: Text(src == ImageSource.camera ? 'क्यामेराबाट भिडियो' : 'ग्यालरीबाट भिडियो', style: const TextStyle(color: Colors.white)),
-            onTap: () { Navigator.pop(context); pickMedia(src, true); },
-          ),
-          ListTile(
-            leading: const Icon(Icons.image, color: Colors.cyanAccent),
-            title: Text(src == ImageSource.camera ? 'क्यामेराबाट फोटो' : 'ग्यालरीबाट फोटो', style: const TextStyle(color: Colors.white)),
-            onTap: () { Navigator.pop(context); pickMedia(src, false); },
-          ),
+          ListTile(leading: const Icon(Icons.videocam, color: Colors.redAccent), title: const Text('भिडियो खिच्नुहोस् (Camera)', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(context); pickMedia(ImageSource.camera, true); }),
+          ListTile(leading: const Icon(Icons.camera_alt, color: Colors.cyanAccent), title: const Text('फोटो खिच्नुहोस् (Camera)', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(context); pickMedia(ImageSource.camera, false); }),
+        ]),
+      ),
+    );
+  }
+
+  void openGalleryChoice() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.grey[900],
+      builder: (_) => SafeArea(
+        child: Wrap(children: [
+          ListTile(leading: const Icon(Icons.video_library, color: Colors.pinkAccent), title: const Text('ग्यालरीबाट भिडियो छान्नुहोस्', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(context); pickMedia(ImageSource.gallery, true); }),
+          ListTile(leading: const Icon(Icons.photo_library, color: Colors.greenAccent), title: const Text('ग्यालरीबाट फोटो छान्नुहोस्', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(context); pickMedia(ImageSource.gallery, false); }),
         ]),
       ),
     );
@@ -113,7 +128,6 @@ class _MainAppState extends State<MainApp> {
       if (mounted) setState(() => profilePic = path);
     }
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -129,8 +143,8 @@ class _MainAppState extends State<MainApp> {
         currentIndex: tab == 0 ? 0 : 3,
         onTap: (i) {
           if (i == 0) setState(() => tab = 0);
-          if (i == 1) openSheet(ImageSource.camera);
-          if (i == 2) openSheet(ImageSource.gallery);
+          if (i == 1) openCameraChoice();
+          if (i == 2) openGalleryChoice();
           if (i == 3) setState(() => tab = 1);
         },
         items: [
@@ -143,7 +157,7 @@ class _MainAppState extends State<MainApp> {
             ),
             label: 'क्यामेरा',
           ),
-          const BottomNavigationBarItem(icon: Icon(Icons.add_photo_alternate_rounded, color: Color(0xFF00F2EA), size: 28), label: 'अपलोड'),
+          const BottomNavigationBarItem(icon: Icon(Icons.photo_library_rounded, color: Color(0xFF00F2EA), size: 28), label: 'अपलोड'),
           const BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'प्रोफाइल'),
         ],
       ),
@@ -183,9 +197,15 @@ class _MainAppState extends State<MainApp> {
             padding: const EdgeInsets.all(8),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4),
             itemCount: mine.length,
-            itemBuilder: (_, i) => Container(
-              color: Colors.grey[900],
-              child: mine[i].isImage ? Image.file(File(mine[i].url), fit: BoxFit.cover) : const Center(child: Icon(Icons.play_circle_fill, color: Color(0xFF00F2EA), size: 40)),
+            itemBuilder: (_, i) => GestureDetector(
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(backgroundColor: Colors.black, appBar: AppBar(backgroundColor: Colors.black, iconTheme: const IconThemeData(color: Colors.white)), body: PostView(post: mine[i])))),
+              child: ColorFiltered(
+                colorFilter: ColorFilter.matrix(effectsMap[mine[i].effect] ?? effectsMap['Normal']!),
+                child: Container(
+                  color: Colors.grey[900],
+                  child: mine[i].isImage ? Image.file(File(mine[i].url), fit: BoxFit.cover) : const Center(child: Icon(Icons.play_circle_fill, color: Color(0xFF00F2EA), size: 42)),
+                ),
+              ),
             ),
           ),
         ),
@@ -205,6 +225,7 @@ class PreviewPage extends StatefulWidget {
 class _PreviewPageState extends State<PreviewPage> {
   VideoPlayerController? vc;
   final ctrl = TextEditingController();
+  String effect = 'Normal';
 
   @override
   void initState() {
@@ -224,17 +245,35 @@ class _PreviewPageState extends State<PreviewPage> {
       appBar: AppBar(
         backgroundColor: Colors.black,
         iconTheme: const IconThemeData(color: Colors.white),
-        title: const Text('नयाँ पोस्ट', style: TextStyle(color: Colors.white)),
+        title: const Text('इफेक्ट र पोस्ट', style: TextStyle(color: Colors.white)),
         actions: [
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF0050)),
-            onPressed: () => Navigator.pop(context, Post(user: '@nbtok_official', caption: ctrl.text.trim().isEmpty ? 'NB Tok Global ⭐' : ctrl.text.trim(), url: widget.path, isLocal: true, isImage: !widget.isVideo)),
+            onPressed: () => Navigator.pop(context, Post(user: '@nbtok_official', caption: ctrl.text.trim().isEmpty ? 'NB Tok Global ⭐' : ctrl.text.trim(), url: widget.path, effect: effect, isLocal: true, isImage: !widget.isVideo)),
             child: const Text('POST गर्नुहोस्', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
       body: Column(children: [
-        Expanded(child: Center(child: widget.isVideo ? (vc != null && vc!.value.isInitialized ? AspectRatio(aspectRatio: vc!.value.aspectRatio, child: VideoPlayer(vc!)) : const CircularProgressIndicator()) : Image.file(File(widget.path)))),
+        Expanded(
+          child: Center(
+            child: ColorFiltered(
+              colorFilter: ColorFilter.matrix(effectsMap[effect]!),
+              child: widget.isVideo ? (vc != null && vc!.value.isInitialized ? AspectRatio(aspectRatio: vc!.value.aspectRatio, child: VideoPlayer(vc!)) : const CircularProgressIndicator()) : Image.file(File(widget.path)),
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 50,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            children: effectsMap.keys.map((e) => Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(label: Text(e), selected: effect == e, selectedColor: const Color(0xFF00F2EA), onSelected: (_) => setState(() => effect = e)),
+            )).toList(),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.all(12),
           child: TextField(controller: ctrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'क्याप्सन...', hintStyle: TextStyle(color: Colors.grey), filled: true, fillColor: Color(0xFF1E1E1E))),
@@ -270,10 +309,14 @@ class _PostViewState extends State<PostView> {
   @override
   Widget build(BuildContext context) {
     return Stack(fit: StackFit.expand, children: [
-      if (widget.post.isImage) Center(child: Image.file(File(widget.post.url)))
-      else if (err.isNotEmpty) Center(child: Text('Error: $err', style: const TextStyle(color: Colors.red)))
-      else if (c != null && c!.value.isInitialized) GestureDetector(onTap: () => setState(() => c!.value.isPlaying ? c!.pause() : c!.play()), child: Center(child: AspectRatio(aspectRatio: c!.value.aspectRatio, child: VideoPlayer(c!))))
-      else const Center(child: CircularProgressIndicator(color: Color(0xFF00F2EA))),
+      ColorFiltered(
+        colorFilter: ColorFilter.matrix(effectsMap[widget.post.effect] ?? effectsMap['Normal']!),
+        child: widget.post.isImage
+            ? Center(child: Image.file(File(widget.post.url)))
+            : err.isNotEmpty
+                ? Center(child: Text('Error: $err', style: const TextStyle(color: Colors.red)))
+                : (c != null && c!.value.isInitialized ? GestureDetector(onTap: () => setState(() => c!.value.isPlaying ? c!.pause() : c!.play()), child: Center(child: AspectRatio(aspectRatio: c!.value.aspectRatio, child: VideoPlayer(c!)))) : const Center(child: CircularProgressIndicator(color: Color(0xFF00F2EA)))),
+      ),
       Positioned(bottom: 25, left: 16, child: Text('${widget.post.user}\n${widget.post.caption}', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold))),
     ]);
   }
