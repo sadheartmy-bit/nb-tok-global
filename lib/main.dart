@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+import 'package:share_plus/share_plus.dart';
 
 void main() => runApp(const NBTokApp());
 
@@ -26,8 +27,9 @@ class VideoFeedScreen extends StatefulWidget {
 
 class _VideoFeedScreenState extends State<VideoFeedScreen> {
   final List<String> videoUrls = [
-    'https://github.io',
-    'https://github.io',
+    'https://googleapis.com',
+    'https://googleapis.com',
+    'https://googleapis.com',
   ];
 
   @override
@@ -56,7 +58,11 @@ class VideoPlayerItem extends StatefulWidget {
 
 class _VideoPlayerItemState extends State<VideoPlayerItem> {
   late VideoPlayerController _controller;
-  bool isLiked = false;
+  bool isStarred = false;
+  int starCount = 1200;
+  final List<String> comments = ['दामी छ NB Tok! 🔥', 'कति राम्रो भिडियो ❤️'];
+  final TextEditingController _commentController = TextEditingController();
+  final List<String> quickStickers = ['🔥', '❤️', '😂', '👏', '⭐', '😍', '🎉', '🙌'];
 
   @override
   void initState() {
@@ -65,6 +71,7 @@ class _VideoPlayerItemState extends State<VideoPlayerItem> {
       ..initialize().then((_) {
         if (mounted) {
           setState(() {});
+          _controller.setVolume(1.0);
           _controller.play();
           _controller.setLooping(true);
         }
@@ -74,7 +81,95 @@ class _VideoPlayerItemState extends State<VideoPlayerItem> {
   @override
   void dispose() {
     _controller.dispose();
+    _commentController.dispose();
     super.dispose();
+  }
+  void _openCommentBox() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.grey[900],
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom,
+                left: 15,
+                right: 15,
+                top: 15,
+              ),
+              child: SizedBox(
+                height: 380,
+                child: Column(
+                  children: [
+                    Text(
+                      '${comments.length} Comments',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    const Divider(),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: comments.length,
+                        itemBuilder: (context, i) => ListTile(
+                          leading: const CircleAvatar(child: Icon(Icons.person)),
+                          title: Text(comments[i]),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      height: 45,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: quickStickers.map((sticker) {
+                          return GestureDetector(
+                            onTap: () {
+                              _commentController.text += sticker;
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Text(sticker, style: const TextStyle(fontSize: 26)),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _commentController,
+                            decoration: const InputDecoration(
+                              hintText: 'कमेन्ट वा स्टिकर लेख्नुहोस्...',
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.send, color: Colors.amber),
+                          onPressed: () {
+                            if (_commentController.text.trim().isNotEmpty) {
+                              setModalState(() {
+                                comments.add(_commentController.text.trim());
+                                _commentController.clear();
+                              });
+                              setState(() {});
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -98,9 +193,7 @@ class _VideoPlayerItemState extends State<VideoPlayerItem> {
                   ),
                 ),
               )
-            : const Center(
-                child: CircularProgressIndicator(color: Colors.pinkAccent),
-              ),
+            : const Center(child: CircularProgressIndicator(color: Colors.amber)),
         Positioned(
           top: 50,
           left: 0,
@@ -108,18 +201,11 @@ class _VideoPlayerItemState extends State<VideoPlayerItem> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: const [
-              Text(
-                'Following',
-                style: TextStyle(color: Colors.white70, fontSize: 16),
-              ),
+              Text('Following', style: TextStyle(color: Colors.white70, fontSize: 16)),
               SizedBox(width: 20),
               Text(
                 'For You',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
               ),
             ],
           ),
@@ -135,7 +221,7 @@ class _VideoPlayerItemState extends State<VideoPlayerItem> {
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
               ),
               const SizedBox(height: 8),
-              const Text('NB Tok Global मा स्वागत छ! माथि सार्नुहोस् ⬆️'),
+              const Text('NB Tok Global! स्टार दिनुहोस् ⭐ र सेयर गर्नुहोस्'),
             ],
           ),
         ),
@@ -146,22 +232,31 @@ class _VideoPlayerItemState extends State<VideoPlayerItem> {
             children: [
               IconButton(
                 icon: Icon(
-                  Icons.favorite,
-                  color: isLiked ? Colors.red : Colors.white,
-                  size: 38,
+                  Icons.star_rounded,
+                  color: isStarred ? Colors.amber : Colors.white,
+                  size: 42,
                 ),
                 onPressed: () {
                   setState(() {
-                    isLiked = !isLiked;
+                    isStarred = !isStarred;
+                    isStarred ? starCount++ : starCount--;
                   });
                 },
               ),
-              Text(isLiked ? '1.3K' : '1.2K'),
-              const SizedBox(height: 20),
-              const Icon(Icons.comment, color: Colors.white, size: 35),
-              const Text('340'),
-              const SizedBox(height: 20),
-              const Icon(Icons.share, color: Colors.white, size: 35),
+              Text('$starCount', style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 18),
+              IconButton(
+                icon: const Icon(Icons.comment, color: Colors.white, size: 35),
+                onPressed: _openCommentBox,
+              ),
+              Text('${comments.length}'),
+              const SizedBox(height: 18),
+              IconButton(
+                icon: const Icon(Icons.share, color: Colors.white, size: 35),
+                onPressed: () {
+                  Share.share('NB Tok एपमा यो रमाइलो भिडियो हेर्नुहोस्! ${widget.url}');
+                },
+              ),
               const Text('Share'),
             ],
           ),
