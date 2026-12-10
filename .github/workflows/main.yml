@@ -11,9 +11,11 @@ jobs:
           channel: 'stable'
       - name: Create Android Project
         run: flutter create --org com.nbtok.global --project-name nb_tok_global .
-      - name: Add Permissions
+      - name: Add Permissions and MinSDK
         run: |
-          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"\/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"\/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\/>\n    <application android:usesCleartextTraffic="true"/g' android/app/src/main/AndroidManifest.xml
+          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/><uses-permission android:name="android.permission.CAMERA"\/><uses-permission android:name="android.permission.RECORD_AUDIO"\/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\/><application/' android/app/src/main/AndroidManifest.xml
+          if [ -f android/app/build.gradle.kts ]; then sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/g' android/app/build.gradle.kts; fi
+          if [ -f android/app/build.gradle ]; then sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/g; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/g' android/app/build.gradle; fi
       - name: Get packages
         run: flutter pub get
       - name: Build APK
