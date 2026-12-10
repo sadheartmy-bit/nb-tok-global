@@ -17,6 +17,7 @@ dependencies:
   supabase_flutter: ^2.8.0
   http: ^1.2.2
   audioplayers: ^6.1.0
+  camera: ^0.11.0+2
 
 flutter:
   uses-material-design: true
