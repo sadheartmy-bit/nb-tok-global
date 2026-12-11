@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:image_picker/image_picker.dart';
@@ -147,21 +148,20 @@ class _MainAppState extends State<MainApp> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel', style: TextStyle(color: Colors.grey))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-            onPressed: () {
-              Navigator.pop(context);
-              deletePostInCloud(p);
-            },
+            onPressed: () { Navigator.pop(context); deletePostInCloud(p); },
             child: const Text('Delete', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
     );
   }
+
   Future<void> openCameraAndUpload({String? useSong, String? presetEffect, String? presetCaption}) async {
     final camRes = await Navigator.push(context, MaterialPageRoute(builder: (_) => const FullCameraScreen()));
     if (camRes == null || camRes is! Map || !mounted) return;
     final File capturedFile = camRes['file'];
     final bool isVideo = camRes['isVideo'] ?? true;
+    final bool isFront = camRes['isFront'] ?? false;
     final String camSound = camRes['sound'] ?? 'Add Sound';
     final String finalInitialSong = useSong ?? (camSound == 'Add Sound' ? 'Original Voice 🎤' : camSound);
 
@@ -170,12 +170,11 @@ class _MainAppState extends State<MainApp> {
     await capturedFile.copy(localPath);
     if (!mounted) return;
 
-    final Map<String, dynamic>? result = await Navigator.push(context, MaterialPageRoute(builder: (_) => PreviewPage(path: localPath, isVideo: isVideo, initialSong: finalInitialSong, initialEffect: presetEffect, initialCaption: presetCaption)));
+    final Map<String, dynamic>? result = await Navigator.push(context, MaterialPageRoute(builder: (_) => PreviewPage(path: localPath, isVideo: isVideo, isFront: isFront, initialSong: finalInitialSong, initialEffect: presetEffect, initialCaption: presetCaption)));
     if (result != null && mounted) {
       await _uploadWithLiveProgress(localPath, isVideo, result);
     }
   }
-
   Future<void> _uploadWithLiveProgress(String localPath, bool isVideo, Map<String, dynamic> result) async {
     double progress = 0.05;
     String? uploadError;
@@ -298,13 +297,12 @@ class _MainAppState extends State<MainApp> {
       bottomNavigationBar: BottomNavigationBar(type: BottomNavigationBarType.fixed, backgroundColor: Colors.black, selectedItemColor: Colors.white, unselectedItemColor: Colors.white60, currentIndex: navIdx, onTap: (i) { if (i == 0) setState(() => tab = 0); if (i == 1) openSearchScreen(); if (i == 2) openCameraAndUpload(); if (i == 3) setState(() => tab = 1); if (i == 4) setState(() => tab = 2); }, items: [
         const BottomNavigationBarItem(icon: Icon(Icons.home), label: 'होम'),
         const BottomNavigationBarItem(icon: Icon(Icons.search), label: 'खोज्नुहोस्'),
-          BottomNavigationBarItem(icon: Container(width: 46, height: 30, decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), gradient: const LinearGradient(colors: [Colors.cyanAccent, Colors.pinkAccent])), child: Container(margin: const EdgeInsets.symmetric(horizontal: 3), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)), child: const Icon(Icons.add, color: Colors.black))), label: 'क्यामेरा'),
+        BottomNavigationBarItem(icon: Container(width: 46, height: 30, decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), gradient: const LinearGradient(colors: [Colors.cyanAccent, Colors.pinkAccent])), child: Container(margin: const EdgeInsets.symmetric(horizontal: 3), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)), child: const Icon(Icons.add, color: Colors.black))), label: 'क्यामेरा'),
         const BottomNavigationBarItem(icon: Icon(Icons.bookmark), label: 'सेभ'),
         const BottomNavigationBarItem(icon: Icon(Icons.person), label: 'प्रोफाइल'),
       ]),
     );
   }
-
   Widget buildSavedGrid() {
     final savedList = posts.where((p) => p.isSaved).toList();
     return SafeArea(child: Column(children: [
@@ -366,8 +364,8 @@ class _MainAppState extends State<MainApp> {
 }
 
 class PreviewPage extends StatefulWidget {
-  final String path; final bool isVideo; final String? initialSong, initialEffect, initialCaption;
-  const PreviewPage({super.key, required this.path, required this.isVideo, this.initialSong, this.initialEffect, this.initialCaption});
+  final String path; final bool isVideo; final bool isFront; final String? initialSong, initialEffect, initialCaption;
+  const PreviewPage({super.key, required this.path, required this.isVideo, this.isFront = false, this.initialSong, this.initialEffect, this.initialCaption});
   @override
   State<PreviewPage> createState() => _PreviewPageState();
 }
@@ -393,13 +391,14 @@ class _PreviewPageState extends State<PreviewPage> {
 
   @override
   Widget build(BuildContext context) {
+    final double mirrorAngle = widget.isFront ? math.pi : 0.0;
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(backgroundColor: Colors.black, iconTheme: const IconThemeData(color: Colors.white), title: const Text('पब्लिक पोस्ट', style: TextStyle(color: Colors.white)), actions: [
         ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: Colors.pinkAccent), onPressed: () => Navigator.pop(context, {'caption': ctrl.text.trim().isEmpty ? 'NB Tok Global Video 🔥 #NBtok' : ctrl.text.trim(), 'effect': effect, 'song': songCtrl.text.trim().isEmpty ? 'Original Voice 🎤' : songCtrl.text.trim()}), child: const Text('पोस्ट गर्नुहोस्', style: TextStyle(color: Colors.white))),
       ]),
       body: Column(children: [
-        Expanded(child: Center(child: ColorFiltered(colorFilter: ColorFilter.matrix(effectsMap[effect]!), child: widget.isVideo ? (vc != null && vc!.value.isInitialized ? AspectRatio(aspectRatio: vc!.value.aspectRatio, child: VideoPlayer(vc!)) : const CircularProgressIndicator()) : Image.file(File(widget.path))))),
+        Expanded(child: Center(child: Transform(alignment: Alignment.center, transform: Matrix4.identity()..rotateY(mirrorAngle), child: ColorFiltered(colorFilter: ColorFilter.matrix(effectsMap[effect]!), child: widget.isVideo ? (vc != null && vc!.value.isInitialized ? AspectRatio(aspectRatio: vc!.value.aspectRatio, child: VideoPlayer(vc!)) : const CircularProgressIndicator(color: Colors.pinkAccent)) : Image.file(File(widget.path), fit: BoxFit.contain))))),
         SizedBox(height: 44, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10), children: effectsMap.keys.map((e) => Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: Text(e), selected: effect == e, onSelected: (_) => setState(() => effect = e)))).toList())),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: TextField(controller: songCtrl, style: const TextStyle(color: Colors.pinkAccent), decoration: const InputDecoration(prefixIcon: Icon(Icons.music_note, color: Colors.pinkAccent), hintText: 'गीत वा Original Voice...', hintStyle: TextStyle(color: Colors.grey)))),
         Container(
@@ -598,8 +597,7 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
         GestureDetector(onTap: openLikedByList, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), child: Text('${widget.post.likes}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold, decoration: TextDecoration.underline)))),
         IconButton(icon: const Icon(Icons.comment_rounded, color: Colors.white, size: 30), onPressed: openComments),
         Text('${widget.post.comments.length}', style: const TextStyle(color: Colors.white, fontSize: 12)),
-                IconButton(icon: Icon(Icons.bookmark_rounded, color: widget.post.isSaved ? Colors.amber : Colors.white, size: 30), onPressed: () { setState(() { widget.post.isSaved = !widget.post.isSaved; widget.post.saves += widget.post.isSaved ? 1 : -1; }); widget.onUpdate(); }),
-
+        IconButton(icon: Icon(widget.post.isSaved ? Icons.bookmark_rounded : Icons.bookmark_outlined, color: widget.post.isSaved ? Colors.amber : Colors.white, size: 30), onPressed: () { setState(() { widget.post.isSaved = !widget.post.isSaved; widget.post.saves += widget.post.isSaved ? 1 : -1; }); widget.onUpdate(); }),
         Text('${widget.post.saves}', style: const TextStyle(color: Colors.white, fontSize: 12)),
         IconButton(icon: const Icon(Icons.share_rounded, color: Colors.white, size: 28), onPressed: () => Share.share('NB Tok Global मा हेर्नुहोस्: ${widget.post.caption} ${widget.post.url}')),
         IconButton(icon: const Icon(Icons.more_horiz_rounded, color: Colors.white, size: 32), onPressed: openThreeDotMenu),
