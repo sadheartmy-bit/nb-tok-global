@@ -47,32 +47,26 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
       if (_cameras.isNotEmpty) {
         await _setupCameraController(_cameras[_selectedCameraIdx]);
       }
-    } catch (e) {
-      debugPrint('Camera error: $e');
-    }
+    } catch (_) {}
   }
 
   Future<void> _setupCameraController(CameraDescription camera) async {
-    final prevController = _controller;
-    final newController = CameraController(
-      camera,
-      ResolutionPreset.high,
-      enableAudio: true,
-    );
-    await prevController?.dispose();
+    final prev = _controller;
+    final next = CameraController(camera, ResolutionPreset.high, enableAudio: true);
+    await prev?.dispose();
     if (!mounted) return;
     setState(() => _isCameraReady = false);
     try {
-      await newController.initialize();
+      await next.initialize();
       if (!mounted) return;
       setState(() {
-        _controller = newController;
+        _controller = next;
         _isCameraReady = true;
       });
-    } catch (e) {
-      debugPrint('Controller init error: $e');
-    }
+    } catch (_) {}
   }
+
+  bool get _isFront => _cameras.isNotEmpty && _cameras[_selectedCameraIdx].lensDirection == CameraLensDirection.front;
 
   void _flipCamera() {
     if (_cameras.length < 2 || _isRecording) return;
@@ -89,9 +83,7 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
 
   void _startTimer() {
     _seconds = 0;
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      setState(() => _seconds++);
-    });
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() => _seconds++));
   }
 
   void _stopTimer() {
@@ -99,47 +91,37 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
     _seconds = 0;
   }
 
-  String _formatTime(int totalSeconds) {
-    final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
-    final secs = (totalSeconds % 60).toString().padLeft(2, '0');
-    return '$mins:$secs';
-  }
+  String _formatTime(int s) => '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+
   Future<void> _onCaptureTap() async {
     if (_controller == null || !_isCameraReady) return;
-
     if (!_isVideoMode) {
       final XFile photo = await _controller!.takePicture();
-      _handleCapturedMedia(File(photo.path), false);
+      _done(File(photo.path), false, _isFront);
+    } else if (!_isRecording) {
+      await _controller!.startVideoRecording();
+      _startTimer();
+      setState(() => _isRecording = true);
     } else {
-      if (!_isRecording) {
-        await _controller!.startVideoRecording();
-        _startTimer();
-        setState(() => _isRecording = true);
-      } else {
-        final XFile video = await _controller!.stopVideoRecording();
-        _stopTimer();
-        setState(() => _isRecording = false);
-        _handleCapturedMedia(File(video.path), true);
-      }
+      final XFile video = await _controller!.stopVideoRecording();
+      _stopTimer();
+      setState(() => _isRecording = false);
+      _done(File(video.path), true, _isFront);
     }
   }
 
   Future<void> _pickFromGallery() async {
     if (_isRecording) return;
-    final picker = ImagePicker();
-    final XFile? picked = await picker.pickMedia();
+    final XFile? picked = await ImagePicker().pickMedia();
     if (picked != null) {
-      final path = picked.path.toLowerCase();
-      final isVid = path.endsWith('.mp4') || path.endsWith('.mov') || path.endsWith('.avi');
-      _handleCapturedMedia(File(picked.path), isVid);
+      final p = picked.path.toLowerCase();
+      _done(File(picked.path), p.endsWith('.mp4') || p.endsWith('.mov') || p.endsWith('.avi'), false);
     }
   }
 
-  void _handleCapturedMedia(File file, bool isVideo) {
-    if (widget.onMediaReady != null) {
-      widget.onMediaReady!(file, isVideo, _selectedSound);
-    }
-    Navigator.pop(context, {'file': file, 'isVideo': isVideo, 'sound': _selectedSound});
+  void _done(File file, bool isVideo, bool isFront) {
+    widget.onMediaReady?.call(file, isVideo, _selectedSound);
+    Navigator.pop(context, {'file': file, 'isVideo': isVideo, 'sound': _selectedSound, 'isFront': isFront});
   }
 
   void _pickSoundSheet() {
@@ -147,20 +129,15 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.grey[900],
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (_) => ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.all(16),
         children: [
           const Text('Select Sound 🎵', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
           ...sounds.map((s) => ListTile(
             leading: const Icon(Icons.music_note, color: Color(0xFFFE2C55)),
             title: Text(s, style: const TextStyle(color: Colors.white)),
-            onTap: () {
-              setState(() => _selectedSound = s);
-              Navigator.pop(context);
-            },
+            onTap: () { setState(() => _selectedSound = s); Navigator.pop(context); },
           )),
         ],
       ),
@@ -176,24 +153,27 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isFront = _cameras.isNotEmpty && _cameras[_selectedCameraIdx].lensDirection == CameraLensDirection.front;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
         fit: StackFit.expand,
         children: [
           if (_isCameraReady && _controller != null)
-            Transform(
-              alignment: Alignment.center,
-              transform: isFront ? Matrix4.rotationY(math.pi) : Matrix4.identity(),
-              child: ColorFiltered(
-                colorFilter: ColorFilter.matrix(_filters[_selectedFilterIndex]['matrix']),
-                child: CameraPreview(_controller!),
+            Center(
+              child: AspectRatio(
+                aspectRatio: 1 / _controller!.value.aspectRatio,
+                child: Transform(
+                  alignment: Alignment.center,
+                  transform: _isFront ? Matrix4.rotationY(math.pi) : Matrix4.identity(),
+                  child: ColorFiltered(
+                    colorFilter: ColorFilter.matrix(_filters[_selectedFilterIndex]['matrix']),
+                    child: CameraPreview(_controller!),
+                  ),
+                ),
               ),
             )
           else
             const Center(child: CircularProgressIndicator(color: Color(0xFFFE2C55))),
-
           SafeArea(
             child: Align(
               alignment: Alignment.topCenter,
@@ -205,22 +185,17 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        IconButton(
-                          icon: const Icon(Icons.close, color: Colors.white, size: 30),
-                          onPressed: () => Navigator.pop(context),
-                        ),
+                        IconButton(icon: const Icon(Icons.close, color: Colors.white, size: 30), onPressed: () => Navigator.pop(context)),
                         GestureDetector(
                           onTap: _pickSoundSheet,
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                             decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(20)),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.music_note, color: Colors.white, size: 18),
-                                const SizedBox(width: 6),
-                                Text(_selectedSound, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                              ],
-                            ),
+                            child: Row(children: [
+                              const Icon(Icons.music_note, color: Colors.white, size: 18),
+                              const SizedBox(width: 6),
+                              Text(_selectedSound, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                            ]),
                           ),
                         ),
                         const SizedBox(width: 48),
@@ -238,82 +213,67 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
               ),
             ),
           ),
-
           Positioned(
-            right: 12,
-            top: 110,
-            child: Column(
-              children: [
-                _sideTool(Icons.flip_camera_ios, 'Flip', _flipCamera),
-                const SizedBox(height: 18),
-                _sideTool(_isFlashOn ? Icons.flash_on : Icons.flash_off, 'Flash', _toggleFlash),
-                const SizedBox(height: 18),
-                _sideTool(Icons.auto_awesome, _filters[_selectedFilterIndex]['name'], () {
-                  setState(() => _selectedFilterIndex = (_selectedFilterIndex + 1) % _filters.length);
-                }),
-              ],
+            left: 12,
+            top: 130,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+              decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(22)),
+              child: Column(
+                children: [
+                  _leftBtn(Icons.photo_camera, 'Photo', !_isVideoMode, () => setState(() => _isVideoMode = false)),
+                  const SizedBox(height: 16),
+                  _leftBtn(Icons.videocam, 'Video', _isVideoMode, () => setState(() => _isVideoMode = true)),
+                ],
+              ),
             ),
           ),
-
+          Positioned(
+            right: 12,
+            top: 130,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+              decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(22)),
+              child: Column(
+                children: [
+                  _rightBtn(Icons.flip_camera_ios, 'Flip', _flipCamera),
+                  const SizedBox(height: 16),
+                  _rightBtn(_isFlashOn ? Icons.flash_on : Icons.flash_off, 'Flash', _toggleFlash),
+                  const SizedBox(height: 16),
+                  _rightBtn(Icons.auto_awesome, _filters[_selectedFilterIndex]['name'], () => setState(() => _selectedFilterIndex = (_selectedFilterIndex + 1) % _filters.length)),
+                ],
+              ),
+            ),
+          ),
           Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+              padding: const EdgeInsets.only(bottom: 32),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _modeTab('Photo', !_isVideoMode, () => setState(() => _isVideoMode = false)),
-                      const SizedBox(width: 24),
-                      _modeTab('Video', _isVideoMode, () => setState(() => _isVideoMode = true)),
-                    ],
+                  GestureDetector(
+                    onTap: _pickFromGallery,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(width: 46, height: 46, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white, width: 1.5)), child: const Icon(Icons.photo_library, color: Colors.white)),
+                        const SizedBox(height: 4),
+                        const Text('Gallery', style: TextStyle(color: Colors.white, fontSize: 12)),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      GestureDetector(
-                        onTap: _pickFromGallery,
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: Colors.white24,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: Colors.white, width: 1.5),
-                              ),
-                              child: const Icon(Icons.photo_library, color: Colors.white),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text('Gallery', style: TextStyle(color: Colors.white, fontSize: 12)),
-                          ],
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: _onCaptureTap,
-                        child: Container(
-                          width: 78,
-                          height: 78,
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: _isVideoMode ? const Color(0xFFFE2C55) : Colors.white, width: 4),
-                          ),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: _isVideoMode ? const Color(0xFFFE2C55) : Colors.white,
-                              borderRadius: BorderRadius.circular(_isRecording ? 10 : 40),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 44),
-                    ],
+                  GestureDetector(
+                    onTap: _onCaptureTap,
+                    child: Container(
+                      width: 80,
+                      height: 80,
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _isVideoMode ? const Color(0xFFFE2C55) : Colors.white, width: 4)),
+                      child: Container(decoration: BoxDecoration(color: _isVideoMode ? const Color(0xFFFE2C55) : Colors.white, borderRadius: BorderRadius.circular(_isRecording ? 10 : 40))),
+                    ),
                   ),
+                  const SizedBox(width: 46),
                 ],
               ),
             ),
@@ -323,43 +283,21 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
     );
   }
 
-  Widget _sideTool(IconData icon, String label, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        children: [
-          Icon(icon, color: Colors.white, size: 28),
-          const SizedBox(height: 4),
-          Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500)),
-        ],
-      ),
-    );
-  }
+  Widget _leftBtn(IconData icon, String label, bool active, VoidCallback onTap) => GestureDetector(
+    onTap: () { if (!_isRecording) onTap(); },
+    child: Column(children: [
+      Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: active ? const Color(0xFFFE2C55) : Colors.transparent, shape: BoxShape.circle), child: Icon(icon, color: Colors.white, size: 24)),
+      const SizedBox(height: 4),
+      Text(label, style: TextStyle(color: active ? Colors.white : Colors.white70, fontSize: 11, fontWeight: active ? FontWeight.bold : FontWeight.normal)),
+    ]),
+  );
 
-  Widget _modeTab(String title, bool active, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: () {
-        if (!_isRecording) onTap();
-      },
-      child: Column(
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              color: active ? Colors.white : Colors.white60,
-              fontWeight: active ? FontWeight.bold : FontWeight.normal,
-              fontSize: 15,
-            ),
-          ),
-          if (active)
-            Container(
-              margin: const EdgeInsets.only(top: 4),
-              width: 6,
-              height: 6,
-              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget _rightBtn(IconData icon, String label, VoidCallback onTap) => GestureDetector(
+    onTap: onTap,
+    child: Column(children: [
+      Icon(icon, color: Colors.white, size: 26),
+      const SizedBox(height: 4),
+      Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w500)),
+    ]),
+  );
 }
