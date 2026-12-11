@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:image_picker/image_picker.dart';
@@ -175,20 +176,24 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isFront = _cameras.isNotEmpty && _cameras[_selectedCameraIdx].lensDirection == CameraLensDirection.front;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
         fit: StackFit.expand,
         children: [
           if (_isCameraReady && _controller != null)
-            ColorFiltered(
-              colorFilter: ColorFilter.matrix(_filters[_selectedFilterIndex]['matrix']),
-              child: CameraPreview(_controller!),
+            Transform(
+              alignment: Alignment.center,
+              transform: isFront ? Matrix4.rotationY(math.pi) : Matrix4.identity(),
+              child: ColorFiltered(
+                colorFilter: ColorFilter.matrix(_filters[_selectedFilterIndex]['matrix']),
+                child: CameraPreview(_controller!),
+              ),
             )
           else
             const Center(child: CircularProgressIndicator(color: Color(0xFFFE2C55))),
 
-          // माथिल्लो बार: Close, Add Sound र Timer
           SafeArea(
             child: Align(
               alignment: Alignment.topCenter,
@@ -234,7 +239,6 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
             ),
           ),
 
-          // दायाँ साइडबार: Flip, Flash र Effects
           Positioned(
             right: 12,
             top: 110,
@@ -251,7 +255,6 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
             ),
           ),
 
-          // तल्लो कन्ट्रोल: Photo/Video स्विचर, Gallery र Capture बटन
           Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
