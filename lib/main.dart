@@ -598,7 +598,8 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
         GestureDetector(onTap: openLikedByList, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), child: Text('${widget.post.likes}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold, decoration: TextDecoration.underline)))),
         IconButton(icon: const Icon(Icons.comment_rounded, color: Colors.white, size: 30), onPressed: openComments),
         Text('${widget.post.comments.length}', style: const TextStyle(color: Colors.white, fontSize: 12)),
-        IconButton(icon: Icon(widget.post.isSaved ? Colors.amber : Colors.white, size: 30), onPressed: () { setState(() { widget.post.isSaved = !widget.post.isSaved; widget.post.saves += widget.post.isSaved ? 1 : -1; }); widget.onUpdate(); }),
+                IconButton(icon: Icon(Icons.bookmark_rounded, color: widget.post.isSaved ? Colors.amber : Colors.white, size: 30), onPressed: () { setState(() { widget.post.isSaved = !widget.post.isSaved; widget.post.saves += widget.post.isSaved ? 1 : -1; }); widget.onUpdate(); }),
+
         Text('${widget.post.saves}', style: const TextStyle(color: Colors.white, fontSize: 12)),
         IconButton(icon: const Icon(Icons.share_rounded, color: Colors.white, size: 28), onPressed: () => Share.share('NB Tok Global मा हेर्नुहोस्: ${widget.post.caption} ${widget.post.url}')),
         IconButton(icon: const Icon(Icons.more_horiz_rounded, color: Colors.white, size: 32), onPressed: openThreeDotMenu),
