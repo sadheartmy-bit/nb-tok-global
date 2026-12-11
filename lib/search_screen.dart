@@ -13,7 +13,7 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _songController = TextEditingController();
   final TextEditingController _peopleController = TextEditingController();
   final _supabase = Supabase.instance.client;
   final AudioPlayer _audioPlayer = AudioPlayer();
@@ -22,7 +22,7 @@ class _SearchScreenState extends State<SearchScreen> {
   List<dynamic> _songs = [];
   List<Map<String, dynamic>> _favoriteSongs = [];
   bool _isLoading = false;
-  String _selectedTab = 'All';
+  String _selectedTab = 'Songs';
   String? _playingUrl;
   bool _isPlaying = false;
 
@@ -39,7 +39,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void dispose() {
     _audioPlayer.dispose();
-    _searchController.dispose();
+    _songController.dispose();
     _peopleController.dispose();
     super.dispose();
   }
@@ -48,9 +48,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('favorite_songs_v1');
     if (raw != null && raw.isNotEmpty && mounted) {
-      setState(() {
-        _favoriteSongs = List<Map<String, dynamic>>.from(jsonDecode(raw));
-      });
+      setState(() => _favoriteSongs = List<Map<String, dynamic>>.from(jsonDecode(raw)));
     }
   }
 
@@ -139,18 +137,10 @@ class _SearchScreenState extends State<SearchScreen> {
       debugPrint('Song search error: $e');
     }
   }
-  void _onSearchChanged(String value) async {
-    setState(() => _isLoading = true);
-    await Future.wait([
-      _searchUsers(value),
-      _searchGlobalSongs(value),
-    ]);
-    if (mounted) setState(() => _isLoading = false);
-  }
-
   @override
   Widget build(BuildContext context) {
     final displayedSongs = _selectedTab == 'Favorites' ? _favoriteSongs : _songs;
+    final isPeopleTab = _selectedTab == 'Users';
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -164,19 +154,32 @@ class _SearchScreenState extends State<SearchScreen> {
             borderRadius: BorderRadius.circular(25),
           ),
           child: TextField(
-            controller: _searchController,
-            onChanged: _onSearchChanged,
+            controller: isPeopleTab ? _peopleController : _songController,
+            onChanged: (val) async {
+              setState(() => _isLoading = true);
+              if (isPeopleTab) {
+                await _searchUsers(val);
+              } else {
+                await _searchGlobalSongs(val);
+              }
+              if (mounted) setState(() => _isLoading = false);
+            },
             style: const TextStyle(color: Colors.white, fontSize: 15),
             decoration: InputDecoration(
-              hintText: 'गीत वा कलाकार खोज्नुहोस् 🎵...',
+              hintText: isPeopleTab ? 'मान्छे खोज्नुहोस् (नाम वा @username)...' : 'गीत वा कलाकार खोज्नुहोस् 🎵...',
               hintStyle: TextStyle(color: Colors.grey[500], fontSize: 14),
-              prefixIcon: const Icon(Icons.search, color: Colors.white70),
-              suffixIcon: _searchController.text.isNotEmpty
+              prefixIcon: Icon(isPeopleTab ? Icons.person_search : Icons.music_note, color: Colors.pinkAccent),
+              suffixIcon: (isPeopleTab ? _peopleController.text : _songController.text).isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.clear, color: Colors.white54, size: 18),
                       onPressed: () {
-                        _searchController.clear();
-                        _loadTrendingDefault();
+                        if (isPeopleTab) {
+                          _peopleController.clear();
+                          _searchUsers('');
+                        } else {
+                          _songController.clear();
+                          _searchGlobalSongs('Nepali Hindi Trending Songs');
+                        }
                       },
                     )
                   : null,
@@ -188,195 +191,129 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
       body: Column(
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: ['All', 'Songs', 'Favorites', 'Users'].map((tab) {
-                final active = _selectedTab == tab;
-                final label = tab == 'All'
-                    ? 'सबै'
-                    : (tab == 'Songs'
-                        ? 'गीतहरू 🎵'
-                        : (tab == 'Favorites'
-                            ? 'Favorites ❤️ (${_favoriteSongs.length})'
-                            : 'मानिसहरू 👤'));
-                return GestureDetector(
-                  onTap: () => setState(() => _selectedTab = tab),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: active ? Colors.pinkAccent : Colors.transparent,
-                          width: 2.5,
-                        ),
-                      ),
-                    ),
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        color: active ? Colors.white : Colors.grey,
-                        fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                      ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: ['Songs', 'Favorites', 'Users'].map((tab) {
+              final active = _selectedTab == tab;
+              final label = tab == 'Songs'
+                  ? 'गीतहरू 🎵'
+                  : (tab == 'Favorites' ? 'Favorites ❤️ (${_favoriteSongs.length})' : 'मानिसहरू 👤');
+              return GestureDetector(
+                onTap: () => setState(() => _selectedTab = tab),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: active ? Colors.pinkAccent : Colors.transparent, width: 2.5),
                     ),
                   ),
-                );
-              }).toList(),
-            ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: active ? Colors.white : Colors.grey,
+                      fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
           ),
           const Divider(color: Colors.white12, height: 1),
-          if (_selectedTab == 'Users')
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-              child: Container(
-                height: 40,
-                decoration: BoxDecoration(
-                  color: Colors.grey[900],
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white24),
-                ),
-                child: TextField(
-                  controller: _peopleController,
-                  onChanged: (val) => _searchUsers(val),
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                  decoration: const InputDecoration(
-                    hintText: 'मान्छे खोज्नुहोस् (नाम वा @username)...',
-                    hintStyle: TextStyle(color: Colors.grey, fontSize: 13),
-                    prefixIcon: Icon(Icons.person_search, color: Colors.cyanAccent, size: 20),
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 10),
-                  ),
-                ),
-              ),
-            ),
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: Colors.pinkAccent))
-                : ListView(
-                    padding: const EdgeInsets.all(12),
-                    children: [
-                      if ((_selectedTab == 'All' || _selectedTab == 'Users') && _users.isNotEmpty) ...[
-                        const Text('प्रयोगकर्ताहरू (People)',
-                            style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 8),
-                        ..._users.map((user) => ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: CircleAvatar(
-                                backgroundColor: Colors.pinkAccent,
-                                backgroundImage: user['avatar_url'] != null
-                                    ? NetworkImage(user['avatar_url'])
-                                    : null,
-                                child: user['avatar_url'] == null
-                                    ? const Icon(Icons.person, color: Colors.white)
-                                    : null,
-                              ),
-                              title: Text(user['full_name'] ?? 'NB Tok User',
-                                  style: const TextStyle(color: Colors.white)),
-                              subtitle: Text('@${user['username'] ?? 'user'}',
-                                  style: const TextStyle(color: Colors.grey)),
-                              trailing: ElevatedButton(
-                                style: ElevatedButton.styleFrom(
+                : isPeopleTab
+                    ? (_users.isEmpty
+                        ? const Center(child: Text('कुनै प्रयोगकर्ता भेटिएन', style: TextStyle(color: Colors.grey)))
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(12),
+                            itemCount: _users.length,
+                            itemBuilder: (_, i) {
+                              final user = _users[i];
+                              return ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: CircleAvatar(
                                   backgroundColor: Colors.pinkAccent,
-                                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                                  backgroundImage: user['avatar_url'] != null ? NetworkImage(user['avatar_url']) : null,
+                                  child: user['avatar_url'] == null ? const Icon(Icons.person, color: Colors.white) : null,
                                 ),
-                                onPressed: () {},
-                                child: const Text('हेर्नुहोस्', style: TextStyle(color: Colors.white)),
-                              ),
-                            )),
-                        const SizedBox(height: 16),
-                      ],
-                      if (_selectedTab != 'Users') ...[
-                        Text(
-                          _selectedTab == 'Favorites'
-                              ? 'तपाईंको मनपर्ने गीतहरू ❤️'
-                              : 'गीतमा टच गरेर सुन्नुहोस् 🎧',
-                          style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 8),
-                        if (displayedSongs.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 30),
-                            child: Center(
-                              child: Text('कुनै गीत भेटिएन', style: TextStyle(color: Colors.grey)),
-                            ),
-                          ),
-                        ...displayedSongs.map((song) {
-                          final isThisPlaying = _playingUrl == song['previewUrl'] && _isPlaying;
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            onTap: () => _togglePlaySong(song),
-                            leading: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Image.network(
-                                    song['artworkUrl100'] ?? '',
-                                    width: 52,
-                                    height: 52,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) =>
-                                        const Icon(Icons.music_note, color: Colors.white, size: 40),
-                                  ),
+                                title: Text(user['full_name'] ?? 'NB Tok User', style: const TextStyle(color: Colors.white)),
+                                subtitle: Text('@${user['username'] ?? 'user'}', style: const TextStyle(color: Colors.grey)),
+                                trailing: ElevatedButton(
+                                  style: ElevatedButton.styleFrom(backgroundColor: Colors.pinkAccent),
+                                  onPressed: () {},
+                                  child: const Text('प्रोफाइल', style: TextStyle(color: Colors.white)),
                                 ),
-                                Container(
-                                  width: 52,
-                                  height: 52,
-                                  decoration: BoxDecoration(
-                                    color: Colors.black45,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Icon(
-                                    isThisPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill,
+                              );
+                            },
+                          ))
+                    : (displayedSongs.isEmpty
+                        ? const Center(child: Text('कुनै गीत भेटिएन', style: TextStyle(color: Colors.grey)))
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(12),
+                            itemCount: displayedSongs.length,
+                            itemBuilder: (_, i) {
+                              final song = displayedSongs[i];
+                              final isThisPlaying = _playingUrl == song['previewUrl'] && _isPlaying;
+                              return ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                onTap: () => _togglePlaySong(song),
+                                leading: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Image.network(
+                                        song['artworkUrl100'] ?? '',
+                                        width: 52,
+                                        height: 52,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) => const Icon(Icons.music_note, color: Colors.white, size: 40),
+                                      ),
+                                    ),
+                                    Container(
+                                      width: 52,
+                                      height: 52,
+                                      decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(8)),
+                                      child: Icon(
+                                        isThisPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill,
+                                        color: isThisPlaying ? Colors.pinkAccent : Colors.white,
+                                        size: 30,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                title: Text(
+                                  song['trackName'] ?? 'Unknown Song',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
                                     color: isThisPlaying ? Colors.pinkAccent : Colors.white,
-                                    size: 30,
+                                    fontWeight: isThisPlaying ? FontWeight.bold : FontWeight.normal,
                                   ),
                                 ),
-                              ],
-                            ),
-                            title: Text(
-                              song['trackName'] ?? 'Unknown Song',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: isThisPlaying ? Colors.pinkAccent : Colors.white,
-                                fontWeight: isThisPlaying ? FontWeight.bold : FontWeight.normal,
-                              ),
-                            ),
-                            subtitle: Text(
-                              song['artistName'] ?? 'Unknown Artist',
-                              maxLines: 1,
-                              style: const TextStyle(color: Colors.grey),
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  icon: Icon(
-                                    _isFav(song) ? Icons.favorite : Icons.favorite_border,
-                                    color: _isFav(song) ? Colors.pinkAccent : Colors.white70,
-                                  ),
-                                  onPressed: () => _toggleFavorite(song),
+                                subtitle: Text(song['artistName'] ?? 'Unknown Artist', maxLines: 1, style: const TextStyle(color: Colors.grey)),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      icon: Icon(_isFav(song) ? Icons.favorite : Icons.favorite_border, color: _isFav(song) ? Colors.pinkAccent : Colors.white70),
+                                      onPressed: () => _toggleFavorite(song),
+                                    ),
+                                    OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.pinkAccent), padding: const EdgeInsets.symmetric(horizontal: 10)),
+                                      icon: const Icon(Icons.videocam, size: 15, color: Colors.pinkAccent),
+                                      label: const Text('Use', style: TextStyle(color: Colors.pinkAccent)),
+                                      onPressed: () async {
+                                        await _audioPlayer.stop();
+                                        if (context.mounted) Navigator.pop(context, song);
+                                      },
+                                    ),
+                                  ],
                                 ),
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    side: const BorderSide(color: Colors.pinkAccent),
-                                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                                  ),
-                                  icon: const Icon(Icons.videocam, size: 15, color: Colors.pinkAccent),
-                                  label: const Text('Use', style: TextStyle(color: Colors.pinkAccent)),
-                                  onPressed: () async {
-                                    await _audioPlayer.stop();
-                                    if (context.mounted) Navigator.pop(context, song);
-                                  },
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
-                      ],
-                    ],
-                  ),
+                              );
+                            },
+                          )),
           ),
         ],
       ),
