@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
-class FollowListScreen extends StatelessWidget {
+/// 1. Smooth Follow / Followers List (Never closes when tapping Follow/Unfollow)
+class FollowListScreen extends StatefulWidget {
   final String title;
   final List<String> users;
   final List<String> followingList;
@@ -15,26 +19,30 @@ class FollowListScreen extends StatelessWidget {
   });
 
   @override
+  State<FollowListScreen> createState() => _FollowListScreenState();
+}
+
+class _FollowListScreenState extends State<FollowListScreen> {
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
         iconTheme: const IconThemeData(color: Colors.white),
-        title: Text('$title (${users.length})', style: const TextStyle(color: Colors.white)),
+        title: Text('${widget.title} (${widget.users.length})', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
-      body: users.isEmpty
-          ? const Center(child: Text('लिस्ट खाली छ', style: TextStyle(color: Colors.grey)))
+      body: widget.users.isEmpty
+          ? Center(child: Text('No ${widget.title.toLowerCase()} yet', style: const TextStyle(color: Colors.grey)))
           : ListView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: users.length,
+              itemCount: widget.users.length,
               itemBuilder: (_, i) {
-                final u = users[i];
-                final isFollowing = followingList.contains(u);
+                final u = widget.users[i];
+                final isFollowing = widget.followingList.contains(u);
                 return ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Colors.pinkAccent,
-                    child: Icon(Icons.person, color: Colors.white),
+                  leading: CircleAvatar(
+                    backgroundColor: Colors.grey[850],
+                    child: Text(u.replaceAll('@', '')[0].toUpperCase(), style: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
                   ),
                   title: Text(u, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   subtitle: const Text('NB Tok Global Creator', style: TextStyle(color: Colors.grey, fontSize: 12)),
@@ -42,13 +50,16 @@ class FollowListScreen extends StatelessWidget {
                       ? null
                       : ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: isFollowing ? Colors.white24 : Colors.pinkAccent,
+                            backgroundColor: isFollowing ? Colors.white12 : Colors.pinkAccent,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                           ),
                           onPressed: () {
-                            onToggleFollow(u);
-                            Navigator.pop(context);
+                            setState(() {
+                              widget.onToggleFollow(u);
+                            });
                           },
-                          child: Text(isFollowing ? 'Following' : 'Follow', style: const TextStyle(color: Colors.white)),
+                          child: Text(isFollowing ? 'Following' : 'Follow', style: const TextStyle(fontWeight: FontWeight.bold)),
                         ),
                 );
               },
@@ -57,49 +68,254 @@ class FollowListScreen extends StatelessWidget {
   }
 }
 
+/// 2. TikTok-Style Ready-Made Video Templates (Pick Photos -> Auto Reel)
 class TemplatesSheet extends StatelessWidget {
   final Function(String song, String effect, String caption) onSelectTemplate;
+
   const TemplatesSheet({super.key, required this.onSelectTemplate});
+
+  static final List<Map<String, dynamic>> readyTemplates = [
+    {
+      'title': 'Beat Sync Photo Reel 🎵',
+      'clips': '3-6 Photos',
+      'duration': '15s',
+      'song': 'Trending Beat Mix 2026 🔥',
+      'effect': 'Vivid',
+      'caption': 'Made with NB Tok Beat Sync Template ✨ #NBtok #Template',
+      'colors': [Colors.pinkAccent, Colors.deepPurple],
+      'icon': Icons.auto_awesome_motion,
+    },
+    {
+      'title': 'Travel & Nature Memories 🌍',
+      'clips': '4-8 Photos',
+      'duration': '20s',
+      'song': 'Himalayan Breeze Acoustic 🏔️',
+      'effect': 'Warm',
+      'caption': 'Unforgettable journey memories 🌍✨ #Travel #NBtok',
+      'colors': [Colors.orangeAccent, Colors.redAccent],
+      'icon': Icons.landscape_rounded,
+    },
+    {
+      'title': 'Neon Glow Transition ⚡',
+      'clips': '2-5 Photos',
+      'duration': '12s',
+      'song': 'Cyberpunk Night Bass ⚡',
+      'effect': 'Cool',
+      'caption': 'Glow up transition! ⚡🔥 #GlowUp #Viral',
+      'colors': [Colors.cyanAccent, Colors.blueAccent],
+      'icon': Icons.flash_on_rounded,
+    },
+    {
+      'title': 'Classic Vintage Story 🎞️',
+      'clips': '3-5 Photos',
+      'duration': '15s',
+      'song': 'Retro Lo-Fi Chill 🎧',
+      'effect': 'Vintage',
+      'caption': 'Old school vibes 🎞️✨ #Vintage #NBtok',
+      'colors': [Colors.amber, Colors.brown],
+      'icon': Icons.movie_filter_rounded,
+    },
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final templates = [
-      {'title': '🇳🇵 Nepal Vibes', 'song': 'Nepal Vibes Folk Mix 🎵', 'effect': 'Warm', 'caption': 'मेरो प्यारो नेपाल 🇳🇵🏔️ #NepalVibes #NBtok', 'color': Colors.redAccent},
-      {'title': '🇦🇪 Dubai Night', 'song': 'Dubai Night Beat 🎶', 'effect': 'Cool', 'caption': 'Dubai Night Lights ✨🇦🇪 #DubaiNight #NBtok', 'color': Colors.blueAccent},
-      {'title': '🎬 Retro Cinema', 'song': 'Classic Vintage Tune 🎻', 'effect': 'Vintage', 'caption': 'पुरानो यादहरू 🎞️ #Retro #NBtok', 'color': Colors.orangeAccent},
-      {'title': '🖤 Sad / Emotional B&W', 'song': 'Emotional Piano 🎹', 'effect': 'B&W', 'caption': 'मनका कुराहरू 🖤 #Feelings #NBtok', 'color': Colors.grey},
-      {'title': '🔥 Party / Viral Vivid', 'song': 'Trending Viral Mix 🔥', 'effect': 'Vivid', 'caption': 'Full Energy 🔥💃 #Trending #FYP', 'color': Colors.pinkAccent},
-    ];
-
     return Container(
-      padding: const EdgeInsets.all(16),
+      height: MediaQuery.of(context).size.height * 0.72,
       decoration: BoxDecoration(
         color: Colors.grey[900],
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('रेडिमेड भिडियो टेम्प्लेट छान्नुहोस् ✨', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 12),
-          ...templates.map((t) => Card(
-                color: Colors.black54,
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: t['color'] as Color,
-                    child: const Icon(Icons.movie_filter, color: Colors.white),
+          const SizedBox(height: 10),
+          Container(width: 42, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(10))),
+          const Padding(
+            padding: EdgeInsets.all(14),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.movie_creation_outlined, color: Colors.amberAccent),
+                SizedBox(width: 8),
+                Text('Ready-Made Video Templates', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: 0.72,
+              ),
+              itemCount: readyTemplates.length,
+              itemBuilder: (ctx, i) {
+                final t = readyTemplates[i];
+                return Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: LinearGradient(colors: List<Color>.from(t['colors']), begin: Alignment.topLeft, end: Alignment.bottomRight),
                   ),
-                  title: Text(t['title'] as String, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                  subtitle: Text('${t['song']} • इफेक्ट: ${t['effect']}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                  trailing: const Icon(Icons.arrow_forward_ios, color: Colors.pinkAccent, size: 16),
-                  onTap: () {
-                    Navigator.pop(context);
-                    onSelectTemplate(t['song'] as String, t['effect'] as String, t['caption'] as String);
-                  },
-                ),
-              )),
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(10)),
+                            child: Text(t['duration'], style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                          ),
+                          Icon(t['icon'], color: Colors.white, size: 26),
+                        ],
+                      ),
+                      const Spacer(),
+                      Text(t['title'], style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 4),
+                      Text('${t['clips']} • ${t['effect']}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.black87,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                          ),
+                          onPressed: () async {
+                            final nav = Navigator.of(context);
+                            final images = await ImagePicker().pickMultiImage();
+                            if (images.isEmpty) return;
+                            nav.pop();
+                            nav.push(
+                              MaterialPageRoute(
+                                builder: (_) => ReadyTemplatePlayer(
+                                  template: t,
+                                  photos: images.map((e) => File(e.path)).toList(),
+                                  onProceedToCamera: () => onSelectTemplate(t['song'], t['effect'], t['caption']),
+                                ),
+                              ),
+                            );
+                          },
+                          child: const Text('Use Template', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 3. Live Animated Preview of User's Photos Inside the Selected Template
+class ReadyTemplatePlayer extends StatefulWidget {
+  final Map<String, dynamic> template;
+  final List<File> photos;
+  final VoidCallback onProceedToCamera;
+
+  const ReadyTemplatePlayer({
+    super.key,
+    required this.template,
+    required this.photos,
+    required this.onProceedToCamera,
+  });
+
+  @override
+  State<ReadyTemplatePlayer> createState() => _ReadyTemplatePlayerState();
+}
+
+class _ReadyTemplatePlayerState extends State<ReadyTemplatePlayer> {
+  int _idx = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(milliseconds: 1400), (_) {
+      if (mounted) setState(() => _idx = (_idx + 1) % widget.photos.length);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        iconTheme: const IconThemeData(color: Colors.white),
+        title: Text(widget.template['title'], style: const TextStyle(color: Colors.white, fontSize: 16)),
+        actions: [
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.pinkAccent),
+            onPressed: () {
+              Navigator.pop(context);
+              widget.onProceedToCamera();
+            },
+            child: const Text('Next', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 500),
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(anim), child: child),
+            ),
+            child: Image.file(
+              widget.photos[_idx],
+              key: ValueKey(_idx),
+              fit: BoxFit.contain,
+              width: double.infinity,
+              height: double.infinity,
+            ),
+          ),
+          Positioned(
+            bottom: 24,
+            left: 16,
+            right: 16,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.black87,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.music_note, color: Colors.pinkAccent, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.template['song'],
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Text(
+                    '${_idx + 1}/${widget.photos.length}',
+                    style: const TextStyle(color: Colors.cyanAccent, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
