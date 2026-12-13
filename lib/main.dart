@@ -12,7 +12,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'search_screen.dart';
 import 'full_camera_screen.dart';
 import 'extra_features.dart';
-import 'comment_sheet.dart';
+import 'comment_sheet.dart';import 'settings_screen.dart';
+
 import 'video_speed_engine.dart';
 
 const _projectId = 'rgcborrpqzsrqkgfyskt';
