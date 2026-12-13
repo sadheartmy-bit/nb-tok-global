@@ -3,46 +3,50 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
-class VideoSpeedEngine {
-  static final Map<String, VideoPlayerController> _preloadedControllers = {};
+class FastVideoCache {
+  static final Map<String, VideoPlayerController> _cache = {};
 
-  /// अर्को भिडियो पहिले नै ब्याकग्राउन्डमा लोड गरेर राख्ने
-  static Future<void> preloadVideo(String url) async {
-    if (url.isEmpty || _preloadedControllers.containsKey(url)) return;
+  /// Preload next video in background
+  static Future<void> preloadNext(String url) async {
+    if (url.isEmpty || _cache.containsKey(url)) return;
 
     try {
       final controller = VideoPlayerController.networkUrl(Uri.parse(url));
-      _preloadedControllers[url] = controller;
+      _cache[url] = controller;
       await controller.initialize();
       controller.setLooping(true);
     } catch (e) {
-      _preloadedControllers.remove(url);
+      _cache.remove(url);
     }
   }
 
-  /// लोड भइसकेको कन्ट्रोलर तुरुन्तै लिने
-  static VideoPlayerController? getPreloadedController(String url) {
-    return _preloadedControllers.remove(url);
+  /// Retrieve preloaded controller or create a new one
+  static VideoPlayerController getController(String url) {
+    final existing = _cache.remove(url);
+    if (existing != null) {
+      return existing;
+    }
+    return VideoPlayerController.networkUrl(Uri.parse(url));
   }
 
-  /// मेमोरी सफा राख्ने
+  /// Dispose all cached controllers
   static void disposeAll() {
-    for (var controller in _preloadedControllers.values) {
+    for (var controller in _cache.values) {
       controller.dispose();
     }
-    _preloadedControllers.clear();
+    _cache.clear();
   }
 }
 
-/// TikTok स्टाइल Cyan-Pink गोलो लोडर (नेट स्लो हुँदा देखिने)
-class TikTokSpeedLoader extends StatefulWidget {
-  const TikTokSpeedLoader({super.key});
+/// TikTok style Cyan-Pink circular loader
+class TikTokProSpinner extends StatefulWidget {
+  const TikTokProSpinner({super.key});
 
   @override
-  State<TikTokSpeedLoader> createState() => _TikTokSpeedLoaderState();
+  State<TikTokProSpinner> createState() => _TikTokProSpinnerState();
 }
 
-class _TikTokSpeedLoaderState extends State<TikTokSpeedLoader>
+class _TikTokProSpinnerState extends State<TikTokProSpinner>
     with SingleTickerProviderStateMixin {
   late AnimationController _animController;
 
@@ -79,7 +83,7 @@ class _TikTokSpeedLoaderState extends State<TikTokSpeedLoader>
                   width: 14,
                   height: 14,
                   decoration: const BoxDecoration(
-                    color: Color(0xFF00F2EA), // TikTok Cyan
+                    color: Color(0xFF00F2EA),
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -90,7 +94,7 @@ class _TikTokSpeedLoaderState extends State<TikTokSpeedLoader>
                   width: 14,
                   height: 14,
                   decoration: const BoxDecoration(
-                    color: Color(0xFFFF0050), // TikTok Pink
+                    color: Color(0xFFFF0050),
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -103,22 +107,22 @@ class _TikTokSpeedLoaderState extends State<TikTokSpeedLoader>
   }
 }
 
-/// इन्टरनेट नभएको बेला देखिने TikTok स्टाइल कार्ड र अटो-सेन्सर
-class SmartNetworkBanner extends StatefulWidget {
-  final Widget child;
+/// Auto network detector and offline banner
+class TikTokNetIndicator extends StatefulWidget {
+  final Widget? child;
   final VoidCallback? onRetry;
 
-  const SmartNetworkBanner({
+  const TikTokNetIndicator({
     super.key,
-    required this.child,
+    this.child,
     this.onRetry,
   });
 
   @override
-  State<SmartNetworkBanner> createState() => _SmartNetworkBannerState();
+  State<TikTokNetIndicator> createState() => _TikTokNetIndicatorState();
 }
 
-class _SmartNetworkBannerState extends State<SmartNetworkBanner> {
+class _TikTokNetIndicatorState extends State<TikTokNetIndicator> {
   bool _isOffline = false;
   Timer? _timer;
 
@@ -153,67 +157,75 @@ class _SmartNetworkBannerState extends State<SmartNetworkBanner> {
     super.dispose();
   }
 
+  Widget _buildBanner(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E1E1E).withOpacity(0.95),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.wifi_off_rounded, color: Colors.white70, size: 22),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'No internet connection',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Check your connection and try again.',
+                  style: TextStyle(color: Colors.white60, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              _checkInternet();
+              if (widget.onRetry != null) widget.onRetry!();
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFFFF0050),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+            ),
+            child: const Text(
+              'Retry',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.child == null) {
+      return _isOffline ? _buildBanner(context) : const SizedBox.shrink();
+    }
     return Stack(
       children: [
-        widget.child,
+        widget.child!,
         if (_isOffline)
           Positioned(
             top: MediaQuery.of(context).padding.top + 56,
-            left: 20,
-            right: 20,
+            left: 0,
+            right: 0,
             child: Material(
               color: Colors.transparent,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E1E1E).withOpacity(0.95),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white12),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.wifi_off_rounded, color: Colors.white70, size: 22),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'No internet connection',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Check your connection and try again.',
-                            style: TextStyle(color: Colors.white60, fontSize: 11),
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        _checkInternet();
-                        if (widget.onRetry != null) widget.onRetry!();
-                      },
-                      style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFFFF0050),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      child: const Text(
-                        'Retry',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              child: _buildBanner(context),
             ),
           ),
       ],
