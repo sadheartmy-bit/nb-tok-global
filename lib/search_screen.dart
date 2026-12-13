@@ -26,13 +26,27 @@ class _SearchScreenState extends State<SearchScreen> {
   String? _playingUrl;
   bool _isPlaying = false;
 
+  final List<Map<String, String>> _quickCategories = [
+    {'label': '🔥 Trending', 'query': 'Viral Trending Hits'},
+    {'label': '😂 Laugh & Funny FX', 'query': 'Funny Laughing Sound Effects'},
+    {'label': '🇳🇵 Nepali Hits', 'query': 'Nepali Trending Songs'},
+    {'label': '🇮🇳 Hindi Viral', 'query': 'Bollywood Trending Hits'},
+    {'label': '🌍 English Pop', 'query': 'Top Global Pop Hits'},
+    {'label': '🎬 Dramatic FX', 'query': 'Epic Cinematic Sound Effects'},
+  ];
+
   @override
   void initState() {
     super.initState();
     _loadFavorites();
     _loadTrendingDefault();
     _audioPlayer.onPlayerComplete.listen((_) {
-      if (mounted) setState(() { _isPlaying = false; _playingUrl = null; });
+      if (mounted) {
+        setState(() {
+          _isPlaying = false;
+          _playingUrl = null;
+        });
+      }
     });
   }
 
@@ -76,7 +90,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final previewUrl = song['previewUrl'];
     if (previewUrl == null || previewUrl.toString().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('यो गीतको अडियो प्रीभ्यू उपलब्ध छैन')),
+        const SnackBar(content: Text('Audio preview not available for this track')),
       );
       return;
     }
@@ -97,7 +111,7 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() => _isLoading = true);
     await Future.wait([
       _searchUsers(''),
-      _searchGlobalSongs('Nepali Hindi Trending Songs'),
+      _searchGlobalSongs('Nepali Hindi English Trending Songs'),
     ]);
     if (mounted) setState(() => _isLoading = false);
   }
@@ -125,7 +139,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final url = Uri.https(host, '/search', {
       'term': searchTerm,
       'media': 'music',
-      'limit': '25',
+      'limit': '30',
     });
     try {
       final res = await http.get(url);
@@ -137,6 +151,7 @@ class _SearchScreenState extends State<SearchScreen> {
       debugPrint('Song search error: $e');
     }
   }
+
   @override
   Widget build(BuildContext context) {
     final displayedSongs = _selectedTab == 'Favorites' ? _favoriteSongs : _songs;
@@ -166,8 +181,8 @@ class _SearchScreenState extends State<SearchScreen> {
             },
             style: const TextStyle(color: Colors.white, fontSize: 15),
             decoration: InputDecoration(
-              hintText: isPeopleTab ? 'मान्छे खोज्नुहोस् (नाम वा @username)...' : 'गीत वा कलाकार खोज्नुहोस् 🎵...',
-              hintStyle: TextStyle(color: Colors.grey[500], fontSize: 14),
+              hintText: isPeopleTab ? 'Search people by name or @username...' : 'Search songs, artists, or funny effects...',
+              hintStyle: TextStyle(color: Colors.grey[500], fontSize: 13),
               prefixIcon: Icon(isPeopleTab ? Icons.person_search : Icons.music_note, color: Colors.pinkAccent),
               suffixIcon: (isPeopleTab ? _peopleController.text : _songController.text).isNotEmpty
                   ? IconButton(
@@ -178,7 +193,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           _searchUsers('');
                         } else {
                           _songController.clear();
-                          _searchGlobalSongs('Nepali Hindi Trending Songs');
+                          _searchGlobalSongs('Nepali Hindi English Trending Songs');
                         }
                       },
                     )
@@ -196,8 +211,8 @@ class _SearchScreenState extends State<SearchScreen> {
             children: ['Songs', 'Favorites', 'Users'].map((tab) {
               final active = _selectedTab == tab;
               final label = tab == 'Songs'
-                  ? 'गीतहरू 🎵'
-                  : (tab == 'Favorites' ? 'Favorites ❤️ (${_favoriteSongs.length})' : 'मानिसहरू 👤');
+                  ? 'Sounds 🎵'
+                  : (tab == 'Favorites' ? 'Favorites ❤️ (${_favoriteSongs.length})' : 'People 👤');
               return GestureDetector(
                 onTap: () => setState(() => _selectedTab = tab),
                 child: Container(
@@ -218,13 +233,39 @@ class _SearchScreenState extends State<SearchScreen> {
               );
             }).toList(),
           ),
+          if (_selectedTab == 'Songs')
+            SizedBox(
+              height: 44,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                itemCount: _quickCategories.length,
+                itemBuilder: (_, idx) {
+                  final cat = _quickCategories[idx];
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ActionChip(
+                      backgroundColor: Colors.grey[900],
+                      side: const BorderSide(color: Colors.white12),
+                      label: Text(cat['label']!, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                      onPressed: () async {
+                        _songController.text = cat['query']!;
+                        setState(() => _isLoading = true);
+                        await _searchGlobalSongs(cat['query']!);
+                        if (mounted) setState(() => _isLoading = false);
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
           const Divider(color: Colors.white12, height: 1),
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: Colors.pinkAccent))
                 : isPeopleTab
                     ? (_users.isEmpty
-                        ? const Center(child: Text('कुनै प्रयोगकर्ता भेटिएन', style: TextStyle(color: Colors.grey)))
+                        ? const Center(child: Text('No users found', style: TextStyle(color: Colors.grey)))
                         : ListView.builder(
                             padding: const EdgeInsets.all(12),
                             itemCount: _users.length,
@@ -242,13 +283,13 @@ class _SearchScreenState extends State<SearchScreen> {
                                 trailing: ElevatedButton(
                                   style: ElevatedButton.styleFrom(backgroundColor: Colors.pinkAccent),
                                   onPressed: () {},
-                                  child: const Text('प्रोफाइल', style: TextStyle(color: Colors.white)),
+                                  child: const Text('Profile', style: TextStyle(color: Colors.white)),
                                 ),
                               );
                             },
                           ))
                     : (displayedSongs.isEmpty
-                        ? const Center(child: Text('कुनै गीत भेटिएन', style: TextStyle(color: Colors.grey)))
+                        ? const Center(child: Text('No sounds found', style: TextStyle(color: Colors.grey)))
                         : ListView.builder(
                             padding: const EdgeInsets.all(12),
                             itemCount: displayedSongs.length,
@@ -284,7 +325,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                   ],
                                 ),
                                 title: Text(
-                                  song['trackName'] ?? 'Unknown Song',
+                                  song['trackName'] ?? 'Unknown Sound',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -292,7 +333,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                     fontWeight: isThisPlaying ? FontWeight.bold : FontWeight.normal,
                                   ),
                                 ),
-                                subtitle: Text(song['artistName'] ?? 'Unknown Artist', maxLines: 1, style: const TextStyle(color: Colors.grey)),
+                                subtitle: Text(song['artistName'] ?? 'Sound Effect', maxLines: 1, style: const TextStyle(color: Colors.grey)),
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -302,7 +343,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                     ),
                                     OutlinedButton.icon(
                                       style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.pinkAccent), padding: const EdgeInsets.symmetric(horizontal: 10)),
-                                      icon: const Icon(Icons.videocam, size: 15, color: Colors.pinkAccent),
+                                      icon: const Icon(Icons.check_circle_outline, size: 15, color: Colors.pinkAccent),
                                       label: const Text('Use', style: TextStyle(color: Colors.pinkAccent)),
                                       onPressed: () async {
                                         await _audioPlayer.stop();
