@@ -107,15 +107,17 @@ class _TikTokProSpinnerState extends State<TikTokProSpinner>
   }
 }
 
-/// Auto network detector and offline banner
+/// Auto network detector, offline banner, and buffering indicator
 class TikTokNetIndicator extends StatefulWidget {
   final Widget? child;
   final VoidCallback? onRetry;
+  final bool isVideoBuffering;
 
   const TikTokNetIndicator({
     super.key,
     this.child,
     this.onRetry,
+    this.isVideoBuffering = false,
   });
 
   @override
@@ -210,10 +212,25 @@ class _TikTokNetIndicatorState extends State<TikTokNetIndicator> {
     );
   }
 
+  Widget _buildStatusOverlay(BuildContext context) {
+    if (_isOffline) {
+      return _buildBanner(context);
+    }
+    if (widget.isVideoBuffering) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(16.0),
+          child: TikTokProSpinner(),
+        ),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.child == null) {
-      return _isOffline ? _buildBanner(context) : const SizedBox.shrink();
+      return _buildStatusOverlay(context);
     }
     return Stack(
       children: [
@@ -228,6 +245,8 @@ class _TikTokNetIndicatorState extends State<TikTokNetIndicator> {
               child: _buildBanner(context),
             ),
           ),
+        if (!_isOffline && widget.isVideoBuffering)
+          const Center(child: TikTokProSpinner()),
       ],
     );
   }
