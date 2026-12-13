@@ -111,12 +111,14 @@ class _TikTokProSpinnerState extends State<TikTokProSpinner>
 class TikTokNetIndicator extends StatefulWidget {
   final Widget? child;
   final VoidCallback? onRetry;
+  final VoidCallback? onInternetRestored;
   final bool isVideoBuffering;
 
   const TikTokNetIndicator({
     super.key,
     this.child,
     this.onRetry,
+    this.onInternetRestored,
     this.isVideoBuffering = false,
   });
 
@@ -135,6 +137,11 @@ class _TikTokNetIndicatorState extends State<TikTokNetIndicator> {
     _timer = Timer.periodic(const Duration(seconds: 4), (_) => _checkInternet());
   }
 
+  void _triggerRestoreCallbacks() {
+    if (widget.onRetry != null) widget.onRetry!();
+    if (widget.onInternetRestored != null) widget.onInternetRestored!();
+  }
+
   Future<void> _checkInternet() async {
     try {
       final result = await InternetAddress.lookup('google.com')
@@ -142,8 +149,8 @@ class _TikTokNetIndicatorState extends State<TikTokNetIndicator> {
       final connected = result.isNotEmpty && result[0].rawAddress.isNotEmpty;
       if (mounted && _isOffline == connected) {
         setState(() => _isOffline = !connected);
-        if (connected && widget.onRetry != null) {
-          widget.onRetry!();
+        if (connected) {
+          _triggerRestoreCallbacks();
         }
       }
     } catch (_) {
@@ -196,7 +203,7 @@ class _TikTokNetIndicatorState extends State<TikTokNetIndicator> {
           TextButton(
             onPressed: () {
               _checkInternet();
-              if (widget.onRetry != null) widget.onRetry!();
+              _triggerRestoreCallbacks();
             },
             style: TextButton.styleFrom(
               foregroundColor: const Color(0xFFFF0050),
