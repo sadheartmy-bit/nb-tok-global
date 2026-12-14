@@ -23,13 +23,13 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
   List<CameraDescription> _cameras = [];
   int _camIdx = 0;
   bool _ready = false, _recording = false, _flash = false, _grid = false, _playing = false;
-  int _timerSec = 0, _maxSec = 15, _sec = 0, _filterIdx = 0;
+  int _timerSec = 0, _maxSec = 15, _ms = 0, _filterIdx = 0;
   String _tab = '15s', _bottomTab = 'CAMERA', _sound = 'Add sound';
   String? _soundUrl;
   Timer? _timer;
   final AudioPlayer _player = AudioPlayer();
 
-  final List<String> _modes = ['10m', '60s', '15s', 'PHOTO', 'TEXT'];
+  final List<String> _modes = ['10m', '60s', '30s', '15s', 'PHOTO', 'TEXT'];
   final List<Map<String, dynamic>> _filters = [
     {'name': 'Normal', 'color': Colors.white24, 'm': <double>[1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0]},
     {'name': 'Warm', 'color': Colors.orangeAccent, 'm': <double>[1.2,0,0,0,15, 0,1.05,0,0,5, 0,0,0.85,0,0, 0,0,0,1,0]},
@@ -88,6 +88,8 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
 
   bool get _isFront => _cameras.isNotEmpty && _cameras[_camIdx].lensDirection == CameraLensDirection.front;
   bool get _isVideo => _tab != 'PHOTO';
+  int get _sec => _ms ~/ 1000;
+  double get _progress => (_ms / (_maxSec * 1000)).clamp(0.0, 1.0);
 
   void _flip() {
     if (_cameras.length < 2 || _recording) return;
@@ -109,10 +111,11 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
 
   Future<void> _finishVideo() async {
     if (_controller == null || !_recording) return;
-    final v = await _controller!.stopVideoRecording();
     _timer?.cancel();
+    setState(() => _recording = false);
+    final v = await _controller!.stopVideoRecording();
     await _stopAudio();
-    setState(() { _recording = false; _sec = 0; });
+    if (mounted) setState(() => _ms = 0);
     _done(File(v.path), true, _isFront);
   }
 
@@ -127,18 +130,17 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
       if (_timerSec > 0) await Future.delayed(Duration(seconds: _timerSec));
       await _controller!.startVideoRecording();
       if (_soundUrl != null && _soundUrl!.isNotEmpty) await _playAudio();
-      _sec = 0;
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) async {
+      _ms = 0;
+      _timer = Timer.periodic(const Duration(milliseconds: 100), (_) async {
         if (!mounted) return;
-        setState(() => _sec++);
-        if (_sec >= _maxSec) await _finishVideo();
+        setState(() => _ms += 100);
+        if (_ms >= _maxSec * 1000) await _finishVideo();
       });
       setState(() => _recording = true);
     } else {
       await _finishVideo();
     }
   }
-
   Future<void> _pickGallery() async {
     if (_recording) return;
     final picked = await ImagePicker().pickMedia();
@@ -151,7 +153,9 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
 
   void _done(File f, bool vid, bool front) {
     widget.onMediaReady?.call(f, vid, _sound);
-    Navigator.pop(context, {'file': f, 'isVideo': vid, 'sound': _sound, 'soundUrl': _soundUrl ?? '', 'isFront': front});
+    if (mounted) {
+      Navigator.pop(context, {'file': f, 'isVideo': vid, 'sound': _sound, 'soundUrl': _soundUrl ?? '', 'isFront': front});
+    }
   }
 
   Future<void> _pickSound() async {
@@ -194,7 +198,7 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
             ]))),
             const SizedBox(width: 44),
           ]),
-          if (_recording) Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), decoration: BoxDecoration(color: const Color(0xFFFE2C55), borderRadius: BorderRadius.circular(12)), child: Text('${(_sec ~/ 60).toString().padLeft(2, '0')}:${(_sec % 60).toString().padLeft(2, '0')}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+          if (_recording) Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), decoration: BoxDecoration(color: const Color(0xFFFE2C55), borderRadius: BorderRadius.circular(12)), child: Text('${(_sec ~/ 60).toString().padLeft(2, '0')}:${(_sec % 60).toString().padLeft(2, '0')} / ${(_maxSec ~/ 60).toString().padLeft(2, '0')}:${(_maxSec % 60).toString().padLeft(2, '0')}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
         ])))),
         Positioned(right: 10, top: 90, child: Container(padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6), decoration: BoxDecoration(color: Colors.black38, borderRadius: BorderRadius.circular(22)), child: Column(children: [
           _sideBtn(Icons.flip_camera_ios, 'Flip', _flip),
@@ -206,19 +210,19 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
           _sideBtn(_grid ? Icons.grid_on : Icons.grid_off, 'Grid', () => setState(() => _grid = !_grid)),
         ]))),
         Align(alignment: Alignment.bottomCenter, child: SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          SizedBox(height: 34, child: ListView.builder(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 36), itemCount: _modes.length, itemBuilder: (_, i) {
+          SizedBox(height: 34, child: ListView.builder(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 24), itemCount: _modes.length, itemBuilder: (_, i) {
             final m = _modes[i], sel = _tab == m;
             return GestureDetector(
               onTap: () {
                 if (_recording) return;
                 setState(() {
                   _tab = m;
-                  _maxSec = m == '10m' ? 600 : (m == '60s' ? 60 : 15);
+                  _maxSec = m == '10m' ? 600 : (m == '60s' ? 60 : (m == '30s' ? 30 : 15));
                 });
               },
               child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                margin: const EdgeInsets.symmetric(horizontal: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                 decoration: BoxDecoration(color: sel ? Colors.white24 : Colors.transparent, borderRadius: BorderRadius.circular(16)),
                 child: Text(m, style: TextStyle(color: sel ? Colors.white : Colors.white60, fontWeight: sel ? FontWeight.bold : FontWeight.normal, fontSize: 13)),
               ),
@@ -229,7 +233,34 @@ class _FullCameraScreenState extends State<FullCameraScreen> {
             const SizedBox(width: 16),
             GestureDetector(onTap: _pickGallery, child: Column(mainAxisSize: MainAxisSize.min, children: [Container(width: 46, height: 46, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white, width: 1.5)), child: const Icon(Icons.photo_library, color: Colors.white)), const SizedBox(height: 4), const Text('Gallery', style: TextStyle(color: Colors.white, fontSize: 11))])),
             const SizedBox(width: 14),
-            GestureDetector(onTap: _onCapture, child: Container(width: 76, height: 76, padding: const EdgeInsets.all(5), decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _isVideo ? const Color(0xFFFE2C55) : Colors.white, width: 4)), child: Container(decoration: BoxDecoration(color: _isVideo ? const Color(0xFFFE2C55) : Colors.white, borderRadius: BorderRadius.circular(_recording ? 10 : 40))))),
+            GestureDetector(
+              onTap: _onCapture,
+              child: SizedBox(
+                width: 82,
+                height: 82,
+                child: Stack(alignment: Alignment.center, children: [
+                  SizedBox(
+                    width: 80,
+                    height: 80,
+                    child: CircularProgressIndicator(
+                      value: _recording ? _progress : 0.0,
+                      strokeWidth: 5,
+                      backgroundColor: _isVideo ? const Color(0xFFFE2C55).withOpacity(0.35) : Colors.white,
+                      valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFFE2C55)),
+                    ),
+                  ),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: _recording ? 32 : 62,
+                    height: _recording ? 32 : 62,
+                    decoration: BoxDecoration(
+                      color: _isVideo ? const Color(0xFFFE2C55) : Colors.white,
+                      borderRadius: BorderRadius.circular(_recording ? 8 : 31),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
             const SizedBox(width: 10),
             Expanded(child: ListView.builder(scrollDirection: Axis.horizontal, itemCount: _filters.length, itemBuilder: (ctx, i) {
               final f = _filters[i], act = _filterIdx == i;
