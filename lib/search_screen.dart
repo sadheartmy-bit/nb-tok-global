@@ -240,6 +240,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (mounted) setState(() => _isLoading = false);
     });
   }
+
   @override
   Widget build(BuildContext context) {
     final displayedSongs = _selectedTab == 'Favorites' ? _favoriteSongs : _songs;
@@ -421,75 +422,69 @@ class _SearchScreenState extends State<SearchScreen> {
                                                     song['artworkUrl100'] ?? '',
                                                     width: 52,
                                                     height: 52,
-                                                    borderRadius: BorderRadius.circular(8),
-                                                    child: Image.network(
-                                                      song['artworkUrl100'] ?? '',
-                                                      width: 52,
-                                                      height: 52,
-                                                      fit: BoxFit.cover,
-                                                      errorBuilder: (_, __, ___) => const Icon(Icons.music_note, color: Colors.white, size: 40),
-                                                    ),
+                                                    fit: BoxFit.cover,
+                                                    errorBuilder: (_, __, ___) => const Icon(Icons.music_note, color: Colors.white, size: 40),
                                                   ),
-                                                  Container(
-                                                    width: 52,
-                                                    height: 52,
-                                                    decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(8)),
-                                                    child: Icon(
-                                                      isThisPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill,
+                                                ),
+                                                Container(
+                                                  width: 52,
+                                                  height: 52,
+                                                  decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(8)),
+                                                  child: Icon(
+                                                    isThisPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill,
+                                                    color: isThisPlaying ? Colors.pinkAccent : Colors.white,
+                                                    size: 30,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    song['trackName'] ?? 'Unknown Sound',
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(
                                                       color: isThisPlaying ? Colors.pinkAccent : Colors.white,
-                                                      size: 30,
+                                                      fontWeight: isThisPlaying ? FontWeight.bold : FontWeight.w500,
+                                                      fontSize: 15,
                                                     ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    song['artistName'] ?? 'Sound Effect',
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(color: Colors.grey, fontSize: 13),
                                                   ),
                                                 ],
                                               ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      song['trackName'] ?? 'Unknown Sound',
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: TextStyle(
-                                                        color: isThisPlaying ? Colors.pinkAccent : Colors.white,
-                                                        fontWeight: isThisPlaying ? FontWeight.bold : FontWeight.w500,
-                                                        fontSize: 15,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      song['artistName'] ?? 'Sound Effect',
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: const TextStyle(color: Colors.grey, fontSize: 13),
-                                                    ),
-                                                  ],
-                                                ),
+                                            ),
+                                            IconButton(
+                                              icon: Icon(_isFav(song) ? Icons.favorite : Icons.favorite_border, color: _isFav(song) ? Colors.pinkAccent : Colors.white70),
+                                              onPressed: () => _toggleFavorite(song),
+                                            ),
+                                            OutlinedButton.icon(
+                                              style: OutlinedButton.styleFrom(
+                                                side: const BorderSide(color: Colors.pinkAccent),
+                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                               ),
-                                              IconButton(
-                                                icon: Icon(_isFav(song) ? Icons.favorite : Icons.favorite_border, color: _isFav(song) ? Colors.pinkAccent : Colors.white70),
-                                                onPressed: () => _toggleFavorite(song),
-                                              ),
-                                              OutlinedButton.icon(
-                                                style: OutlinedButton.styleFrom(
-                                                  side: const BorderSide(color: Colors.pinkAccent),
-                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                                ),
-                                                icon: const Icon(Icons.check_circle_outline, size: 15, color: Colors.pinkAccent),
-                                                label: const Text('Use', style: TextStyle(color: Colors.pinkAccent, fontWeight: FontWeight.bold)),
-                                                onPressed: () async {
-                                                  await _audioPlayer.stop();
-                                                  if (context.mounted) Navigator.pop(context, song);
-                                                },
-                                              ),
-                                            ],
-                                          ),
+                                              icon: const Icon(Icons.check_circle_outline, size: 15, color: Colors.pinkAccent),
+                                              label: const Text('Use', style: TextStyle(color: Colors.pinkAccent, fontWeight: FontWeight.bold)),
+                                              onPressed: () async {
+                                                await _audioPlayer.stop();
+                                                if (context.mounted) Navigator.pop(context, song);
+                                              },
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                    );
-                                  },
-                                )),
+                                    ),
+                                  );
+                                },
+                              )),
           ),
         ],
       ),
