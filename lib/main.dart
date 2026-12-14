@@ -401,15 +401,22 @@ class _MainAppState extends State<MainApp> {
     }
   }
 
-  Future<void> openSearchScreen() async {
-    final selectedSong = await Navigator.push(context, MaterialPageRoute(builder: (_) => const SearchScreen()));
+    Future<void> openSearchScreen({bool onlyPeople = false, bool onlySongs = false}) async {
+    final selectedSong = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => SearchScreen(onlyPeople: onlyPeople, onlySongs: onlySongs)),
+    );
     if (selectedSong != null && selectedSong is Map && mounted) {
       final t = selectedSong['trackName'] ?? 'Song';
       final a = selectedSong['artistName'] ?? '';
       final u = selectedSong['previewUrl']?.toString() ?? '';
       openCameraAndUpload(useSong: a.toString().isNotEmpty ? '$t - $a' : '$t', useSongUrl: u);
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted) setState(() => followingUsers = prefs.getStringList('following_list') ?? followingUsers);
     }
   }
+
   @override
   Widget build(BuildContext context) {
     final navIdx = tab == 0 ? 0 : (tab == 1 ? 3 : 4);
@@ -454,19 +461,20 @@ class _MainAppState extends State<MainApp> {
                   const Text('  |  ', style: TextStyle(color: Colors.white38)),
                   GestureDetector(onTap: () => setState(() => feedType = 1), child: Text('For You', style: TextStyle(color: feedType == 1 ? Colors.white : Colors.white60, fontSize: 17, fontWeight: feedType == 1 ? FontWeight.bold : FontWeight.normal))),
                 ]),
-                IconButton(icon: const Icon(Icons.search, color: Colors.white, size: 28), onPressed: openSearchScreen),
+                IconButton(icon: const Icon(Icons.search, color: Colors.white, size: 28), onPressed: () => openSearchScreen(onlyPeople: true)),
               ]))),
             ])
           : (tab == 1 ? buildSavedGrid() : buildProfile()),
-      bottomNavigationBar: BottomNavigationBar(type: BottomNavigationBarType.fixed, backgroundColor: Colors.black, selectedItemColor: Colors.white, unselectedItemColor: Colors.white60, currentIndex: navIdx, onTap: (i) { if (i == 0) setState(() => tab = 0); if (i == 1) openSearchScreen(); if (i == 2) openCameraAndUpload(); if (i == 3) setState(() => tab = 1); if (i == 4) setState(() => tab = 2); }, items: [
+      bottomNavigationBar: BottomNavigationBar(type: BottomNavigationBarType.fixed, backgroundColor: Colors.black, selectedItemColor: Colors.white, unselectedItemColor: Colors.white60, currentIndex: navIdx, onTap: (i) { if (i == 0) setState(() => tab = 0); if (i == 1) openSearchScreen(onlySongs: true); if (i == 2) openCameraAndUpload(); if (i == 3) setState(() => tab = 1); if (i == 4) setState(() => tab = 2); }, items: [
         const BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-        const BottomNavigationBarItem(icon: Icon(Icons.search), label: 'Discover'),
+        const BottomNavigationBarItem(icon: Icon(Icons.music_note), label: 'Discover'),
         BottomNavigationBarItem(icon: Container(width: 46, height: 30, decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), gradient: const LinearGradient(colors: [Colors.cyanAccent, Colors.pinkAccent])), child: Container(margin: const EdgeInsets.symmetric(horizontal: 3), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)), child: const Icon(Icons.add, color: Colors.black))), label: 'Create'),
         const BottomNavigationBarItem(icon: Icon(Icons.bookmark), label: 'Saved'),
         const BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
       ]),
     );
   }
+
 
   String _getThumbnailUrl(Post p) {
     if (p.isImage || p.url.isEmpty) return p.url;
