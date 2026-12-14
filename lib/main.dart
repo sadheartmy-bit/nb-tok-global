@@ -72,6 +72,8 @@ class Post {
     List<String>? likedBy,
   }) : comments = comments ?? [], likedBy = likedBy ?? ['@nepal_lover', '@dubai_vlog'];
 
+  String get effectiveSoundUrl => songUrl.isNotEmpty ? songUrl : (!isImage ? url : '');
+
   factory Post.fromRow(Map<String, dynamic> r) {
     String rawSong = r['song_name'] ?? 'Original Sound 🎤';
     String parsedName = rawSong;
@@ -128,6 +130,7 @@ class _MainAppState extends State<MainApp> {
   String? profilePic;
   final picker = ImagePicker();
   List<Post> posts = [];
+  List<Map<String, dynamic>> drafts = [];
   List<String> followingUsers = ['@nbtok_official'];
   final List<String> followersUsers = ['@nepal_lover', '@dubai_vlog', '@kathmandu_star', '@pokhara_queen', '@everest_boy'];
   List<String> blockedUsers = [];
@@ -145,6 +148,10 @@ class _MainAppState extends State<MainApp> {
     final pic = prefs.getString('profile_pic');
     followingUsers = prefs.getStringList('following_list') ?? ['@nbtok_official'];
     blockedUsers = prefs.getStringList('blocked_users') ?? [];
+    final draftsJson = prefs.getString('saved_drafts_v1');
+    if (draftsJson != null && draftsJson.isNotEmpty) {
+      drafts = (jsonDecode(draftsJson) as List).map((e) => Map<String, dynamic>.from(e)).where((d) => File(d['path'] ?? '').existsSync()).toList();
+    }
     final cachedJson = prefs.getString('cached_posts_v1');
     if (pic != null && File(pic).existsSync()) profilePic = pic;
     if (cachedJson != null && cachedJson.isNotEmpty) {
@@ -154,6 +161,11 @@ class _MainAppState extends State<MainApp> {
         if (!list[0].isImage && list[0].url.isNotEmpty) FastVideoCache.preloadNext(list[0].url);
       }
     }
+  }
+
+  Future<void> saveDraftsToDisk() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('saved_drafts_v1', jsonEncode(drafts));
   }
 
   Future<void> saveCache() async {
@@ -226,6 +238,37 @@ class _MainAppState extends State<MainApp> {
       ),
     );
   }
+  Future<void> _handlePreviewResult(String localPath, bool isVideo, bool isFront, Map<String, dynamic> result, {int? draftIdx}) async {
+    final String action = result['action'] ?? 'post';
+    if (action == 'draft') {
+      final item = {
+        'path': localPath,
+        'isVideo': isVideo,
+        'isFront': isFront,
+        'caption': result['caption'],
+        'effect': result['effect'],
+        'song': result['song'],
+        'songUrl': result['songUrl'],
+      };
+      setState(() {
+        if (draftIdx != null) {
+          drafts[draftIdx] = item;
+        } else {
+          drafts.insert(0, item);
+        }
+        tab = 2;
+        profileSubTab = 3;
+      });
+      await saveDraftsToDisk();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved to Drafts 📁')));
+    } else if (action == 'post') {
+      if (draftIdx != null) {
+        setState(() => drafts.removeAt(draftIdx));
+        await saveDraftsToDisk();
+      }
+      await _uploadWithLiveProgress(localPath, isVideo, result);
+    }
+  }
 
   Future<void> openCameraAndUpload({String? useSong, String? useSongUrl, String? presetEffect, String? presetCaption}) async {
     final camRes = await Navigator.push(
@@ -262,7 +305,9 @@ class _MainAppState extends State<MainApp> {
       ),
     );
     if (result != null && mounted) {
-      await _uploadWithLiveProgress(localPath, isVideo, result);
+      await _handlePreviewResult(localPath, isVideo, isFront, result);
+    } else {
+      try { if (File(localPath).existsSync()) File(localPath).deleteSync(); } catch (_) {}
     }
   }
 
@@ -396,7 +441,7 @@ class _MainAppState extends State<MainApp> {
                               onToggleFollow: () => toggleFollow(visiblePosts[i].user),
                               onUpdate: () => updatePostInCloud(visiblePosts[i]),
                               onUseSound: (song, songUrl) => openCameraAndUpload(useSong: song, useSongUrl: songUrl),
-                              onDuet: (post) => openCameraAndUpload(useSong: 'Duet: ${post.songName}', useSongUrl: post.songUrl, presetCaption: 'Duet with ${post.user} 🎬 #Duet #NBtok'),
+                              onDuet: (post) => openCameraAndUpload(useSong: 'Duet: ${post.songName}', useSongUrl: post.effectiveSoundUrl, presetCaption: 'Duet with ${post.user} 🎬 #Duet #NBtok'),
                               onBlockUser: () => blockUser(visiblePosts[i].user),
                               onDelete: visiblePosts[i].user == '@nbtok_official' && !visiblePosts[i].isWelcome ? () => confirmDeletePost(visiblePosts[i]) : null,
                             ),
@@ -434,7 +479,7 @@ class _MainAppState extends State<MainApp> {
   Widget _buildGridTile(Post p, {VoidCallback? onCustomDelete}) {
     final thumbUrl = _getThumbnailUrl(p);
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(backgroundColor: Colors.black, appBar: AppBar(backgroundColor: Colors.black), body: PostView(post: p, isFollowing: followingUsers.contains(p.user), onToggleFollow: () => toggleFollow(p.user), onUpdate: () => updatePostInCloud(p), onUseSound: (s, u) => openCameraAndUpload(useSong: s, useSongUrl: u), onDuet: (post) => openCameraAndUpload(useSong: 'Duet: ${post.songName}', useSongUrl: post.songUrl), onBlockUser: () => blockUser(p.user), onDelete: onCustomDelete)))),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(backgroundColor: Colors.black, appBar: AppBar(backgroundColor: Colors.black), body: PostView(post: p, isFollowing: followingUsers.contains(p.user), onToggleFollow: () => toggleFollow(p.user), onUpdate: () => updatePostInCloud(p), onUseSound: (s, u) => openCameraAndUpload(useSong: s, useSongUrl: u), onDuet: (post) => openCameraAndUpload(useSong: 'Duet: ${post.songName}', useSongUrl: post.effectiveSoundUrl), onBlockUser: () => blockUser(p.user), onDelete: onCustomDelete)))),
       child: ColorFiltered(
         colorFilter: ColorFilter.matrix(effectsMap[p.effect] ?? effectsMap['Normal']!),
         child: Container(
@@ -512,17 +557,100 @@ class _MainAppState extends State<MainApp> {
           Text('$totalDiamonds / 10,000', style: const TextStyle(color: Colors.white70, fontSize: 12)),
         ]),
       ),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-        _profileTabBtn('Posts (${mine.length})', 0),
-        _profileTabBtn('Reposts (${reposted.length})', 1),
-        _profileTabBtn('Saved (${saved.length})', 2),
-      ]),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          _profileTabBtn('Posts (${mine.length})', 0),
+          _profileTabBtn('Reposts (${reposted.length})', 1),
+          _profileTabBtn('Saved (${saved.length})', 2),
+          _profileTabBtn('Drafts (${drafts.length})', 3),
+        ]),
+      ),
       const Divider(color: Colors.grey, height: 10),
-      Expanded(child: activeGrid.isEmpty ? const Center(child: Text('No posts yet', style: TextStyle(color: Colors.grey))) : GridView.builder(padding: const EdgeInsets.all(8), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4, childAspectRatio: 0.7), itemCount: activeGrid.length, itemBuilder: (_, i) => _buildGridTile(activeGrid[i], onCustomDelete: activeGrid[i].user == '@nbtok_official' ? () { Navigator.pop(context); confirmDeletePost(activeGrid[i]); } : null))),
+      Expanded(
+        child: profileSubTab == 3
+            ? _buildDraftsGrid()
+            : (activeGrid.isEmpty ? const Center(child: Text('No posts yet', style: TextStyle(color: Colors.grey))) : GridView.builder(
+                padding: const EdgeInsets.all(8),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4, childAspectRatio: 0.7),
+                itemCount: activeGrid.length,
+                itemBuilder: (_, i) => _buildGridTile(activeGrid[i], onCustomDelete: activeGrid[i].user == '@nbtok_official' ? () { Navigator.pop(context); confirmDeletePost(activeGrid[i]); } : null),
+              )),
+      ),
     ]));
   }
+  Widget _buildDraftsGrid() {
+    if (drafts.isEmpty) {
+      return const Center(child: Text('No drafts saved yet 📁', style: TextStyle(color: Colors.grey)));
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.all(8),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4, childAspectRatio: 0.7),
+      itemCount: drafts.length,
+      itemBuilder: (_, i) {
+        final d = drafts[i];
+        final bool isVid = d['isVideo'] ?? true;
+        final String p = d['path'] ?? '';
+        return GestureDetector(
+          onTap: () async {
+            final res = await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => PreviewPage(
+                  path: p,
+                  isVideo: isVid,
+                  isFront: d['isFront'] ?? false,
+                  initialSong: d['song'],
+                  initialSongUrl: d['songUrl'],
+                  initialEffect: d['effect'],
+                  initialCaption: d['caption'],
+                ),
+              ),
+            );
+            if (res != null && mounted) {
+              await _handlePreviewResult(p, isVid, d['isFront'] ?? false, res, draftIdx: i);
+            }
+          },
+          child: Container(
+            color: Colors.grey[900],
+            child: Stack(fit: StackFit.expand, children: [
+              if (!isVid && File(p).existsSync())
+                Image.file(File(p), fit: BoxFit.cover)
+              else
+                const Center(child: Icon(Icons.video_file_rounded, color: Colors.amberAccent, size: 42)),
+              Positioned(
+                top: 4,
+                left: 4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
+                  child: const Text('DRAFT', style: TextStyle(color: Colors.amberAccent, fontSize: 9, fontWeight: FontWeight.bold)),
+                ),
+              ),
+              Positioned(
+                top: 2,
+                right: 2,
+                child: GestureDetector(
+                  onTap: () async {
+                    setState(() => drafts.removeAt(i));
+                    await saveDraftsToDisk();
+                    try { if (File(p).existsSync()) File(p).deleteSync(); } catch (_) {}
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                    child: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 16),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
 
-  Widget _profileTabBtn(String label, int idx) => GestureDetector(onTap: () => setState(() => profileSubTab = idx), child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6), decoration: BoxDecoration(border: Border(bottom: BorderSide(color: profileSubTab == idx ? Colors.pinkAccent : Colors.transparent, width: 2))), child: Text(label, style: TextStyle(color: profileSubTab == idx ? Colors.white : Colors.grey, fontWeight: profileSubTab == idx ? FontWeight.bold : FontWeight.normal))));
+  Widget _profileTabBtn(String label, int idx) => GestureDetector(onTap: () => setState(() => profileSubTab = idx), child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(border: Border(bottom: BorderSide(color: profileSubTab == idx ? Colors.pinkAccent : Colors.transparent, width: 2))), child: Text(label, style: TextStyle(color: profileSubTab == idx ? Colors.white : Colors.grey, fontWeight: profileSubTab == idx ? FontWeight.bold : FontWeight.normal, fontSize: 13))));
 
   Widget _statCol(String val, String label) => Column(children: [Text(val, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)), Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12))]);
 }
@@ -606,6 +734,22 @@ class _PreviewPageState extends State<PreviewPage> {
     }
   }
 
+  Future<void> _submitAction(String action) async {
+    await _audioPlayer.stop();
+    if (!mounted) return;
+    if (action == 'delete') {
+      Navigator.pop(context, null);
+      return;
+    }
+    Navigator.pop(context, {
+      'action': action,
+      'caption': ctrl.text.trim().isEmpty ? 'NB Tok Global 🔥 #NBtok' : ctrl.text.trim(),
+      'effect': effect,
+      'song': songCtrl.text.trim().isEmpty ? 'Original Sound 🎤' : songCtrl.text.trim(),
+      'songUrl': _songUrl,
+    });
+  }
+
   @override
   void dispose() {
     vc?.dispose();
@@ -625,29 +769,16 @@ class _PreviewPageState extends State<PreviewPage> {
         iconTheme: const IconThemeData(color: Colors.white),
         title: const Text('New Post', style: TextStyle(color: Colors.white)),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.pinkAccent),
-              onPressed: () async {
-                await _audioPlayer.stop();
-                if (!context.mounted) return;
-                Navigator.pop(context, {
-                  'caption': ctrl.text.trim().isEmpty ? 'NB Tok Global 🔥 #NBtok' : ctrl.text.trim(),
-                  'effect': effect,
-                  'song': songCtrl.text.trim().isEmpty ? 'Original Sound 🎤' : songCtrl.text.trim(),
-                  'songUrl': _songUrl,
-                });
-              },
-              child: const Text('Post', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
+          TextButton(
+            onPressed: () => _submitAction('delete'),
+            child: const Text('Cancel', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
       body: SingleChildScrollView(
         child: Column(children: [
           SizedBox(
-            height: 290,
+            height: 280,
             child: Center(
               child: Transform(
                 alignment: Alignment.center,
@@ -711,12 +842,43 @@ class _PreviewPageState extends State<PreviewPage> {
             ]),
           ),
           Container(
-            margin: const EdgeInsets.fromLTRB(12, 6, 12, 16),
+            margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: Colors.grey[900], borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white24)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              TextField(controller: ctrl, maxLines: 4, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(border: InputBorder.none, hintText: 'Write a detailed caption, story, and #Hashtags...', hintStyle: TextStyle(color: Colors.grey))),
+              TextField(controller: ctrl, maxLines: 3, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(border: InputBorder.none, hintText: 'Write a detailed caption, story, and #Hashtags...', hintStyle: TextStyle(color: Colors.grey))),
               Wrap(spacing: 6, children: quickTags.map((tag) => ActionChip(backgroundColor: Colors.white12, label: Text(tag, style: const TextStyle(color: Colors.cyanAccent, fontSize: 12)), onPressed: () => setState(() => ctrl.text = '${ctrl.text} $tag'.trim()))).toList()),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+            child: Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.redAccent), padding: const EdgeInsets.symmetric(vertical: 12)),
+                  onPressed: () => _submitAction('delete'),
+                  icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 18),
+                  label: const Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.amberAccent), padding: const EdgeInsets.symmetric(vertical: 12)),
+                  onPressed: () => _submitAction('draft'),
+                  icon: const Icon(Icons.folder_special, color: Colors.amberAccent, size: 18),
+                  label: const Text('Drafts', style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.pinkAccent, padding: const EdgeInsets.symmetric(vertical: 12)),
+                  onPressed: () => _submitAction('post'),
+                  icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                  label: const Text('Post', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ),
             ]),
           ),
         ]),
@@ -724,7 +886,6 @@ class _PreviewPageState extends State<PreviewPage> {
     );
   }
 }
-
 class PostView extends StatefulWidget {
   final Post post;
   final bool isFollowing, isTabActive;
@@ -843,6 +1004,7 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
     discCtrl.dispose();
     super.dispose();
   }
+
   void openLikedByList() {
     showModalBottomSheet(
       context: context,
@@ -919,7 +1081,7 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
             ),
             ListTile(
               leading: const Icon(Icons.share, color: Colors.white70),
-              title: const Text('Share Link 🔗', style: TextStyle(color: Colors.white)),
+              title: const Text('Share Link 🔗', style: const TextStyle(color: Colors.white)),
               onTap: () {
                 Navigator.pop(context);
                 Share.share('Watch on NB Tok Global: ${widget.post.caption} ${widget.post.url}');
@@ -1038,7 +1200,7 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
         Text(widget.post.caption, style: const TextStyle(color: Colors.white)),
         const SizedBox(height: 8),
         GestureDetector(
-          onTap: () => widget.onUseSound(widget.post.songName, widget.post.songUrl),
+          onTap: () => widget.onUseSound(widget.post.songName, widget.post.effectiveSoundUrl),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white24)),
@@ -1061,7 +1223,7 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
         Text('${widget.post.saves}', style: const TextStyle(color: Colors.white, fontSize: 12)),
         IconButton(icon: const Icon(Icons.more_horiz_rounded, color: Colors.white, size: 32), onPressed: openThreeDotMenu),
         const SizedBox(height: 8),
-        GestureDetector(onTap: () => widget.onUseSound(widget.post.songName, widget.post.songUrl), child: RotationTransition(turns: discCtrl, child: Container(width: 44, height: 44, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.grey[900], border: Border.all(color: Colors.white54, width: 2)), child: Icon(isOrig ? Icons.mic : Icons.music_note, color: Colors.pinkAccent, size: 20)))),
+        GestureDetector(onTap: () => widget.onUseSound(widget.post.songName, widget.post.effectiveSoundUrl), child: RotationTransition(turns: discCtrl, child: Container(width: 44, height: 44, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.grey[900], border: Border.all(color: Colors.white54, width: 2)), child: Icon(isOrig ? Icons.mic : Icons.music_note, color: Colors.pinkAccent, size: 20)))),
       ])),
     ]);
   }
