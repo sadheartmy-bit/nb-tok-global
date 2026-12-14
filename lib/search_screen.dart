@@ -8,7 +8,10 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  final bool onlyPeople;
+  final bool onlySongs;
+  const SearchScreen({super.key, this.onlyPeople = false, this.onlySongs = false});
+
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
@@ -21,27 +24,30 @@ class _SearchScreenState extends State<SearchScreen> {
   final AudioPlayer _player = AudioPlayer();
 
   List<Map<String, dynamic>> _users = [];
+  List<String> _followingUsers = ['@nbtok_official'];
   List<dynamic> _songs = [];
   List<Map<String, dynamic>> _favSongs = [];
   bool _loading = false, _loadingMore = false, _hasMore = true, _noNet = false, _playing = false;
   int _offset = 0, _token = 0;
-  String _query = 'Nepali Hindi English Trending Songs', _tab = 'Songs';
+  String _query = 'Trending Hits Funny Sound Effects', _tab = 'Songs';
   String? _playingUrl;
   Timer? _debounce;
 
-  final List<Map<String, String>> _cats = [
-    {'label': '🔥 Trending', 'q': 'Viral Trending Hits'},
-    {'label': '🇳🇵 Nepali Hits', 'q': 'Nepali Songs'},
-    {'label': '🇮🇳 Hindi Viral', 'q': 'Bollywood Hindi Songs'},
-    {'label': '😂 Laugh & FX', 'q': 'Funny Laughing Sound Effects'},
-    {'label': '🌍 English Pop', 'q': 'Top Global Pop Hits'},
-    {'label': '🎬 Dramatic FX', 'q': 'Epic Cinematic Sound Effects'},
+  final List<Map<String, dynamic>> _defaultCreators = [
+    {'username': 'nbtok_official', 'full_name': 'NB Tok Official'},
+    {'username': 'nepal_lover', 'full_name': 'Nepal Lover'},
+    {'username': 'dubai_vlog', 'full_name': 'Dubai Global Vlog'},
+    {'username': 'kathmandu_star', 'full_name': 'Kathmandu Star'},
+    {'username': 'pokhara_queen', 'full_name': 'Pokhara Queen'},
+    {'username': 'everest_boy', 'full_name': 'Everest Adventure'},
   ];
 
   @override
   void initState() {
     super.initState();
-    _loadFavs();
+    if (widget.onlyPeople) _tab = 'Users';
+    if (widget.onlySongs) _tab = 'Songs';
+    _loadLocalPrefs();
     _loadDefault();
     _scrollCtrl.addListener(() {
       if (_tab == 'Songs' && !_loading && !_loadingMore && _hasMore && _scrollCtrl.hasClients &&
@@ -64,12 +70,31 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
-  Future<void> _loadFavs() async {
+  Future<void> _loadLocalPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('favorite_songs_v1');
-    if (raw != null && raw.isNotEmpty && mounted) {
-      setState(() => _favSongs = List<Map<String, dynamic>>.from(jsonDecode(raw)));
+    final flw = prefs.getStringList('following_list') ?? ['@nbtok_official'];
+    if (mounted) {
+      setState(() {
+        _followingUsers = flw;
+        if (raw != null && raw.isNotEmpty) {
+          _favSongs = List<Map<String, dynamic>>.from(jsonDecode(raw));
+        }
+      });
     }
+  }
+
+  Future<void> _toggleFollowUser(String rawUsername) async {
+    final handle = rawUsername.startsWith('@') ? rawUsername : '@$rawUsername';
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      if (_followingUsers.contains(handle)) {
+        _followingUsers.remove(handle);
+      } else {
+        _followingUsers.add(handle);
+      }
+    });
+    await prefs.setStringList('following_list', _followingUsers);
   }
 
   Future<void> _toggleFav(dynamic song) async {
@@ -110,24 +135,43 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _loadDefault() async {
     setState(() { _loading = true; _noNet = false; });
-    await Future.wait([_searchUsers(''), _searchSongs('Nepali Hindi English Trending Songs', reset: true)]);
+    if (widget.onlyPeople) {
+      await _searchUsers('');
+    } else if (widget.onlySongs) {
+      await _searchSongs('Trending Hits Funny Sound Effects', reset: true);
+    } else {
+      await Future.wait([_searchUsers(''), _searchSongs('Trending Hits Funny Sound Effects', reset: true)]);
+    }
     if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _searchUsers(String q) async {
     try {
       final res = q.trim().isEmpty
-          ? await _sb.from('profiles').select().limit(25)
-          : await _sb.from('profiles').select().or('username.ilike.%$q%,full_name.ilike.%$q%').limit(30);
-      if (mounted) setState(() { _users = List<Map<String, dynamic>>.from(res); _noNet = false; });
+          ? await _sb.from('profiles').select().limit(30)
+          : await _sb.from('profiles').select().or('username.ilike.%$q%,full_name.ilike.%$q%').limit(40);
+      final List<Map<String, dynamic>> fetched = List<Map<String, dynamic>>.from(res);
+      final localMatches = q.trim().isEmpty
+          ? _defaultCreators
+          : _defaultCreators.where((c) =>
+              c['username'].toString().toLowerCase().contains(q.toLowerCase()) ||
+              c['full_name'].toString().toLowerCase().contains(q.toLowerCase())).toList();
+      for (final item in localMatches) {
+        if (!fetched.any((u) => u['username'] == item['username'])) {
+          fetched.add(item);
+        }
+      }
+      if (mounted) setState(() { _users = fetched; _noNet = false; });
     } on SocketException catch (_) {
       if (mounted) setState(() => _noNet = true);
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _users = _defaultCreators);
+    }
   }
 
   Future<void> _searchSongs(String q, {bool reset = true}) async {
     final int tk = ++_token;
-    final term = q.trim().isEmpty ? 'Nepali Hindi English Trending Songs' : q.trim();
+    final term = q.trim().isEmpty ? 'Trending Hits Funny Sound Effects' : q.trim();
     if (reset) { _query = term; _offset = 0; _hasMore = true; }
     final url = Uri.https(['itunes', 'apple', 'com'].join('.'), '/search', {
       'term': _query, 'media': 'music', 'entity': 'song', 'limit': '50', 'offset': '$_offset',
@@ -173,11 +217,14 @@ class _SearchScreenState extends State<SearchScreen> {
       if (mounted) setState(() => _loading = false);
     });
   }
-
   @override
   Widget build(BuildContext context) {
     final list = _tab == 'Favorites' ? _favSongs : _songs;
-    final isPeople = _tab == 'Users';
+    final isPeople = widget.onlyPeople || _tab == 'Users';
+    final tabsToShow = widget.onlyPeople
+        ? ['Users']
+        : (widget.onlySongs ? ['Songs', 'Favorites'] : ['Songs', 'Favorites', 'Users']);
+
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -192,9 +239,9 @@ class _SearchScreenState extends State<SearchScreen> {
             onChanged: (v) => _onChanged(v, isPeople),
             style: const TextStyle(color: Colors.white, fontSize: 15),
             decoration: InputDecoration(
-              hintText: isPeople ? 'Search people by name or @username...' : 'Search Nepali, Hindi, English songs & artists...',
+              hintText: isPeople ? 'Search people by name or @username...' : 'Search songs, artists, or funny effects...',
               hintStyle: TextStyle(color: Colors.grey[500], fontSize: 13),
-              prefixIcon: Icon(isPeople ? Icons.person_search : Icons.music_note, color: Colors.pinkAccent),
+              prefixIcon: Icon(isPeople ? Icons.person_search : Icons.search, color: Colors.pinkAccent),
               suffixIcon: (isPeople ? _peopleCtrl.text : _songCtrl.text).isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.clear, color: Colors.white54, size: 18),
@@ -211,43 +258,21 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       ),
       body: Column(children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: ['Songs', 'Favorites', 'Users'].map((t) {
-            final act = _tab == t;
-            final lbl = t == 'Songs' ? 'Sounds 🎵' : (t == 'Favorites' ? 'Favorites ❤️ (${_favSongs.length})' : 'People 👤');
-            return InkWell(
-              onTap: () => setState(() => _tab = t),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: act ? Colors.pinkAccent : Colors.transparent, width: 2.5))),
-                child: Text(lbl, style: TextStyle(color: act ? Colors.white : Colors.grey, fontWeight: act ? FontWeight.bold : FontWeight.normal)),
-              ),
-            );
-          }).toList(),
-        ),
-        if (_tab == 'Songs')
-          SizedBox(
-            height: 44,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              itemCount: _cats.length,
-              itemBuilder: (_, i) => Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ActionChip(
-                  backgroundColor: Colors.grey[900],
-                  side: const BorderSide(color: Colors.white12),
-                  label: Text(_cats[i]['label']!, style: const TextStyle(color: Colors.white, fontSize: 12)),
-                  onPressed: () async {
-                    _songCtrl.text = _cats[i]['q']!;
-                    setState(() => _loading = true);
-                    await _searchSongs(_cats[i]['q']!, reset: true);
-                    if (mounted) setState(() => _loading = false);
-                  },
+        if (tabsToShow.length > 1)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: tabsToShow.map((t) {
+              final act = _tab == t;
+              final lbl = t == 'Songs' ? 'Sounds' : (t == 'Favorites' ? 'Favorites (${_favSongs.length})' : 'People');
+              return InkWell(
+                onTap: () => setState(() => _tab = t),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: act ? Colors.pinkAccent : Colors.transparent, width: 2.5))),
+                  child: Text(lbl, style: TextStyle(color: act ? Colors.white : Colors.grey, fontWeight: act ? FontWeight.bold : FontWeight.normal)),
                 ),
-              ),
-            ),
+              );
+            }).toList(),
           ),
         const Divider(color: Colors.white12, height: 1),
         Expanded(
@@ -275,26 +300,35 @@ class _SearchScreenState extends State<SearchScreen> {
                   ? const Center(child: CircularProgressIndicator(color: Colors.pinkAccent))
                   : isPeople
                       ? (_users.isEmpty
-                          ? const Center(child: Text('No users found', style: TextStyle(color: Colors.grey)))
+                          ? const Center(child: Text('No people found', style: TextStyle(color: Colors.grey)))
                           : ListView.builder(
                               padding: const EdgeInsets.all(12),
                               itemCount: _users.length,
                               itemBuilder: (_, i) {
                                 final u = _users[i];
+                                final uname = u['username']?.toString() ?? 'user';
+                                final handle = uname.startsWith('@') ? uname : '@$uname';
+                                final isFlw = _followingUsers.contains(handle);
                                 return ListTile(
-                                  contentPadding: EdgeInsets.zero,
+                                  contentPadding: const EdgeInsets.symmetric(vertical: 4),
                                   leading: CircleAvatar(
                                     backgroundColor: Colors.pinkAccent,
                                     backgroundImage: u['avatar_url'] != null ? NetworkImage(u['avatar_url']) : null,
                                     child: u['avatar_url'] == null ? const Icon(Icons.person, color: Colors.white) : null,
                                   ),
-                                  title: Text(u['full_name'] ?? 'NB Tok User', style: const TextStyle(color: Colors.white)),
-                                  subtitle: Text('@${u['username'] ?? 'user'}', style: const TextStyle(color: Colors.grey)),
-                                  trailing: ElevatedButton(
-                                    style: ElevatedButton.styleFrom(backgroundColor: Colors.pinkAccent),
-                                    onPressed: () {},
-                                    child: const Text('Profile', style: TextStyle(color: Colors.white)),
-                                  ),
+                                  title: Text(u['full_name'] ?? 'NB Tok Creator', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                                  subtitle: Text(handle, style: const TextStyle(color: Colors.grey)),
+                                  trailing: handle == '@nbtok_official'
+                                      ? null
+                                      : ElevatedButton(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: isFlw ? Colors.white12 : Colors.pinkAccent,
+                                            foregroundColor: Colors.white,
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                          ),
+                                          onPressed: () => _toggleFollowUser(handle),
+                                          child: Text(isFlw ? 'Following' : 'Follow', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                        ),
                                 );
                               },
                             ))
@@ -397,3 +431,4 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 }
+
