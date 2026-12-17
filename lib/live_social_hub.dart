@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'live_social_tabs.dart';
 
@@ -47,11 +49,118 @@ class LiveSocialHubScreen extends StatefulWidget {
 
 class _LiveSocialHubScreenState extends State<LiveSocialHubScreen> {
   final _client = Supabase.instance.client;
+  Timer? _syncTimer;
   int _liveViews = 1;
-  int _diamonds = 0;
+  int _liveDiamonds = 0;
+  int _diamondTapCount = 0;
+  bool _showDiamondBurst = false;
   final List<String> _guests = ['Host'];
+  List<Map<String, dynamic>> _topGifters = [];
+  List<Map<String, dynamic>> _viewers = [];
   String _paymentMethod = 'wallet';
 
+  String get _liveShareUrl =>
+      Uri.https('nbtok.app', '/live/${widget.hostUserId}').toString();
+
+  @override
+  void initState() {
+    super.initState();
+    _recordViewer();
+    _updateLiveStats(addView: 1);
+    _refreshLists();
+    _syncTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      _updateLiveStats();
+      _refreshLists();
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _recordViewer() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return;
+    final tag = '@${(user.email ?? 'viewer').split('@').first}';
+    try {
+      final existing = await _client
+          .from('live_viewers')
+          .select('watch_count')
+          .eq('host_id', widget.hostUserId)
+          .eq('viewer_id', user.id)
+          .maybeSingle();
+      final nextCount = ((existing?['watch_count'] as num?)?.toInt() ?? 0) + 1;
+      await _client.from('live_viewers').upsert({
+        'host_id': widget.hostUserId,
+        'viewer_id': user.id,
+        'viewer_name': tag,
+        'watch_count': nextCount,
+        'last_seen': DateTime.now().toUtc().toIso8601String(),
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _refreshLists() async {
+    try {
+      final gifts = await _client
+          .from('gift_transactions')
+          .select('gift_name, amount_usd, sender_id')
+          .eq('receiver_id', widget.hostUserId)
+          .order('created_at', ascending: false)
+          .limit(10);
+      final viewers = await _client
+          .from('live_viewers')
+          .select('viewer_name, watch_count')
+          .eq('host_id', widget.hostUserId)
+          .order('last_seen', ascending: false)
+          .limit(15);
+      if (!mounted) return;
+      setState(() {
+        _topGifters = List<Map<String, dynamic>>.from(gifts);
+        _viewers = List<Map<String, dynamic>>.from(viewers);
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _updateLiveStats({int addView = 0, int addDiamond = 0}) async {
+    try {
+      final res = await _client.rpc(
+        'increment_live_stats',
+        params: {
+          'p_host_id': widget.hostUserId,
+          'p_add_view': addView,
+          'p_add_diamond': addDiamond,
+        },
+      );
+      if (mounted && res is Map) {
+        setState(() {
+          _liveViews = (res['viewer_count'] as num?)?.toInt() ?? _liveViews;
+          _liveDiamonds =
+              (res['diamond_count'] as num?)?.toInt() ?? _liveDiamonds;
+        });
+      }
+    } catch (_) {
+      if (mounted && (addView > 0 || addDiamond > 0)) {
+        setState(() {
+          _liveViews += addView;
+          _liveDiamonds += addDiamond;
+        });
+      }
+    }
+  }
+
+  void _triggerDoubleTapDiamond() {
+    setState(() {
+      _diamondTapCount += 1;
+      _showDiamondBurst = true;
+    });
+    _updateLiveStats(addDiamond: 1);
+    Future.delayed(const Duration(milliseconds: 650), () {
+      if (mounted) setState(() => _showDiamondBurst = false);
+    });
+  }
   Future<void> _sendDollarGift(VipGiftItem gift) async {
     try {
       final res = await _client.rpc(
@@ -64,7 +173,8 @@ class _LiveSocialHubScreenState extends State<LiveSocialHubScreen> {
         },
       );
       if (res is Map && res['ok'] == true) {
-        if (mounted) setState(() => _diamonds += 1);
+        await _updateLiveStats(addDiamond: 1);
+        await _refreshLists();
         _toast('${gift.icon} Sent ${gift.name} (\$${gift.usd.toStringAsFixed(2)})');
       } else {
         final err = res is Map ? res['error'] : 'Gift transfer failed';
@@ -88,13 +198,19 @@ class _LiveSocialHubScreenState extends State<LiveSocialHubScreen> {
     setState(() => _guests.add('Guest ${_guests.length}'));
   }
 
+  void _shareToPlatform(String platform) {
+    final msg = 'Watch ${widget.hostName} LIVE on NB Tok: $_liveShareUrl';
+    Clipboard.setData(ClipboardData(text: msg));
+    _toast('Copied for $platform: $_liveShareUrl');
+  }
+
   void _openGiftSheet() {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => SizedBox(
-          height: 460,
+          height: 450,
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -111,8 +227,7 @@ class _LiveSocialHubScreenState extends State<LiveSocialHubScreen> {
                       .map((m) => ChoiceChip(
                             label: Text(m, style: const TextStyle(fontSize: 11)),
                             selected: _paymentMethod == m,
-                            onSelected: (_) =>
-                                setSheet(() => _paymentMethod = m),
+                            onSelected: (_) => setSheet(() => _paymentMethod = m),
                           ))
                       .toList(),
                 ),
@@ -120,8 +235,7 @@ class _LiveSocialHubScreenState extends State<LiveSocialHubScreen> {
                 Expanded(
                   child: GridView.builder(
                     itemCount: kVipDollarGifts.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 3,
                       childAspectRatio: 1.05,
                       crossAxisSpacing: 8,
@@ -138,16 +252,20 @@ class _LiveSocialHubScreenState extends State<LiveSocialHubScreen> {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(g.icon,
-                                  style: const TextStyle(fontSize: 24)),
-                              Text(g.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 11)),
-                              Text('\$${g.usd.toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12)),
+                              Text(g.icon, style: const TextStyle(fontSize: 24)),
+                              Text(
+                                g.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              Text(
+                                '\$${g.usd.toStringAsFixed(2)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -162,6 +280,7 @@ class _LiveSocialHubScreenState extends State<LiveSocialHubScreen> {
       ),
     );
   }
+
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
@@ -182,64 +301,107 @@ class _LiveSocialHubScreenState extends State<LiveSocialHubScreen> {
         body: TabBarView(
           children: [
             GestureDetector(
-              onDoubleTap: () => setState(() => _diamonds += 1),
-              child: ListView(
-                padding: const EdgeInsets.all(14),
+              onDoubleTap: _triggerDoubleTapDiamond,
+              child: Stack(
                 children: [
-                  Row(
+                  ListView(
+                    padding: const EdgeInsets.all(14),
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border:
-                              Border.all(color: Colors.pinkAccent, width: 3),
-                        ),
-                        child: const CircleAvatar(child: Icon(Icons.videocam)),
+                      Row(
+                        children: [
+                          const CircleAvatar(child: Icon(Icons.videocam)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Views: $_liveViews  |  Diamonds: $_liveDiamonds  |  Taps: $_diamondTapCount',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.diamond,
+                                color: Colors.cyanAccent),
+                            onPressed: _triggerDoubleTapDiamond,
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.person_add),
+                            onPressed: _addGuest,
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Text('Views: $_liveViews   Diamonds: $_diamonds',
-                          style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.bold)),
-                      const Spacer(),
-                      IconButton(
-                        icon: const Icon(Icons.person_add),
-                        onPressed: () {
-                          setState(() => _liveViews += 1);
-                          _addGuest();
-                        },
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        children: _guests.map((g) => Chip(label: Text(g))).toList(),
                       ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          ActionChip(
+                            label: const Text('Invite Friends'),
+                            onPressed: () {
+                              _addGuest();
+                              _shareToPlatform('Invite');
+                            },
+                          ),
+                          ActionChip(
+                            label: const Text('WhatsApp'),
+                            onPressed: () => _shareToPlatform('WhatsApp'),
+                          ),
+                          ActionChip(
+                            label: const Text('Facebook'),
+                            onPressed: () => _shareToPlatform('Facebook'),
+                          ),
+                          ActionChip(
+                            label: const Text('TikTok'),
+                            onPressed: () => _shareToPlatform('TikTok'),
+                          ),
+                          ActionChip(
+                            label: const Text('Copy Link'),
+                            onPressed: () => _shareToPlatform('Clipboard'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        onPressed: _openGiftSheet,
+                        icon: const Icon(Icons.card_giftcard),
+                        label: const Text('Send VIP Dollar Gift'),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Recent Gifts Sent',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      ..._topGifters.map((g) => ListTile(
+                            dense: true,
+                            title: Text('${g['gift_name']} (\$${g['amount_usd']})'),
+                            subtitle: Text('Sender: ${g['sender_id']}'),
+                          )),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Viewers List',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      ..._viewers.map((v) => ListTile(
+                            dense: true,
+                            title: Text((v['viewer_name'] ?? '@viewer').toString()),
+                            trailing: Text('${v['watch_count']}x'),
+                          )),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    children: _guests.map((g) => Chip(label: Text(g))).toList(),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ActionChip(
-                        label: const Text('Laugh SFX'),
-                        onPressed: () => _toast('Played Laugh SFX'),
+                  if (_showDiamondBurst)
+                    const Center(
+                      child: Icon(
+                        Icons.diamond,
+                        color: Colors.cyanAccent,
+                        size: 96,
                       ),
-                      ActionChip(
-                        label: const Text('Clap SFX'),
-                        onPressed: () => _toast('Played Clap SFX'),
-                      ),
-                      ActionChip(
-                        label: const Text('Punchline SFX'),
-                        onPressed: () => _toast('Played Punchline SFX'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  ElevatedButton.icon(
-                    onPressed: _openGiftSheet,
-                    icon: const Icon(Icons.card_giftcard),
-                    label: const Text('Send VIP Dollar Gift'),
-                  ),
+                    ),
                 ],
               ),
             ),
