@@ -11,15 +11,16 @@ jobs:
           channel: 'stable'
       - name: Create Android Project
         run: flutter create --org com.nbtok.global --project-name nb_tok_global .
-      - name: Add Permissions and SDK Fixes
+      - name: Add Permissions and MinSDK
         run: |
           sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/><uses-permission android:name="android.permission.CAMERA"\/><uses-permission android:name="android.permission.RECORD_AUDIO"\/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\/><application/' android/app/src/main/AndroidManifest.xml
           if [ -f android/app/build.gradle.kts ]; then sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/g' android/app/build.gradle.kts; fi
           if [ -f android/app/build.gradle ]; then sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/g; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/g' android/app/build.gradle; fi
-          if [ -f android/build.gradle.kts ]; then printf '\nsubprojects {\n  val applySdk = {\n    extensions.findByType(com.android.build.gradle.BaseExtension::class.java)?.apply {\n      compileSdkVersion(35)\n    }\n  }\n  if (state.executed) { applySdk() } else { afterEvaluate { applySdk() } }\n}\n' >> android/build.gradle.kts; fi
-          if [ -f android/build.gradle ]; then printf '\nsubprojects {\n  def applySdk = { p ->\n    if (p.plugins.hasPlugin("com.android.application") || p.plugins.hasPlugin("com.android.library")) {\n      p.android { compileSdkVersion 35 }\n    }\n  }\n  if (state.executed) { applySdk(delegate) } else { afterEvaluate { p -> applySdk(p) } }\n}\n' >> android/build.gradle; fi
       - name: Get packages
         run: flutter pub get
+      - name: Patch Agora CompileSDK
+        run: |
+          find "$HOME/.pub-cache" -path "*/agora_rtc_engine*/android/build.gradle*" -exec sed -i -E 's/compileSdkVersion[[:space:]]+[0-9]+/compileSdkVersion 35/g; s/compileSdk[[:space:]]*=[[:space:]]*[0-9]+/compileSdk = 35/g; s/compileSdk[[:space:]]+[0-9]+/compileSdk 35/g' {} +
       - name: Build APK
         run: flutter build apk --release
       - name: Upload APK
