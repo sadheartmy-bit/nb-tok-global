@@ -16,6 +16,7 @@ import 'extra_features.dart';
 import 'comment_sheet.dart';
 import 'video_speed_engine.dart';
 import 'settings_screen.dart';
+import 'nb_tok_hub_menu.dart';
 
 const _projectId = 'rgcborrpqzsrqkgfyskt';
 const supabaseUrl = 'https://$_projectId.supabase.co';
@@ -471,12 +472,24 @@ class _MainAppState extends State<MainApp> {
         BottomNavigationBarItem(icon: Container(width: 46, height: 30, decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), gradient: const LinearGradient(colors: [Colors.cyanAccent, Colors.pinkAccent])), child: Container(margin: const EdgeInsets.symmetric(horizontal: 3), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)), child: const Icon(Icons.add, color: Colors.black))), label: 'Create'),
         const BottomNavigationBarItem(icon: Icon(Icons.bookmark), label: 'Saved'),
         const BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
-      ]),
+      ]),      floatingActionButton: FloatingActionButton(
+        backgroundColor: const Color(0xFFFF2D55),
+        foregroundColor: Colors.white,
+        tooltip: 'NB Tok Hub',
+        onPressed: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const NbTokHubMenuScreen(),
+            ),
+          );
+        },
+        child: const Icon(Icons.grid_view_rounded),
+            ),
     );
   }
 
-
   String _getThumbnailUrl(Post p) {
+
     if (p.isImage || p.url.isEmpty) return p.url;
     if (p.url.contains('https://cloudinary.com') && p.url.contains('/video/upload/')) {
       return p.url.replaceFirst('/video/upload/', '/video/upload/so_0,w_400,q_auto/').replaceAll(RegExp(r'\.(mp4|mov|webm|avi)$', caseSensitive: false), '.jpg');
