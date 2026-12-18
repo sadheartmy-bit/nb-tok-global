@@ -1,4 +1,6 @@
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
+import 'live_agora_service.dart';
 import 'live_gift_sheet.dart';
 import 'live_guest_panel.dart';
 import 'live_room_controller.dart';
@@ -23,7 +25,11 @@ class NbLiveSessionScreen extends StatefulWidget {
 
 class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
   final _controller = NbLiveRoomController();
+  final _engineController = NbLiveEngineController();
   bool _busy = false;
+  bool _stageReady = false;
+  bool _muted = false;
+  String? _stageNotice;
 
   @override
   void initState() {
@@ -31,20 +37,57 @@ class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
     if (!widget.isHost) {
       _controller.joinAsViewer(widget.roomId);
     }
+    _bootVideoStage();
+  }
+
+  Future<void> _bootVideoStage() async {
+    try {
+      await _engineController.openStage(
+        channel: widget.roomId,
+        broadcaster: widget.isHost,
+      );
+      if (mounted) {
+        setState(() {
+          _stageReady = true;
+          _stageNotice = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _stageReady = false;
+          _stageNotice = '$e';
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
+    _engineController.closeStage();
+    _engineController.guestUid.dispose();
     if (!widget.isHost) {
       _controller.leaveAsViewer(widget.roomId);
     }
     super.dispose();
   }
 
+  Future<void> _flipCamera() async {
+    await _engineController.flipLens();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleMic() async {
+    final nextMuted = !_muted;
+    await _engineController.toggleMic(nextMuted);
+    if (mounted) setState(() => _muted = nextMuted);
+  }
+
   Future<void> _closeLive() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      await _engineController.closeStage();
       if (widget.isHost) {
         await _controller.endRoom(widget.roomId);
       } else {
@@ -133,130 +176,205 @@ class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
       }
     }
   }
+  Widget _buildFullCameraLayer() {
+    final rtc = _engineController.engine;
+    if (!_stageReady || rtc == null) {
+      return Container(
+        color: Colors.black,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.all(20),
+        child: Text(
+          _stageNotice ?? 'Connecting camera & audio...',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+      );
+    }
+
+    if (widget.isHost) {
+      return AgoraVideoView(
+        controller: VideoViewController(
+          rtcEngine: rtc,
+          canvas: const VideoCanvas(
+            uid: 0,
+            renderMode: RenderModeType.renderModeHidden,
+            mirrorMode: VideoMirrorModeType.videoMirrorModeDisabled,
+          ),
+        ),
+      );
+    }
+
+    return ValueListenableBuilder<int?>(
+      valueListenable: _engineController.guestUid,
+      builder: (context, remoteUid, _) {
+        if (remoteUid == null) {
+          return const Center(
+            child: Text(
+              'Waiting for host video...',
+              style: TextStyle(color: Colors.white70),
+            ),
+          );
+        }
+        return AgoraVideoView(
+          controller: VideoViewController.remote(
+            rtcEngine: rtc,
+            canvas: VideoCanvas(
+              uid: remoteUid,
+              renderMode: RenderModeType.renderModeHidden,
+              mirrorMode: VideoMirrorModeType.videoMirrorModeDisabled,
+            ),
+            connection: RtcConnection(channelId: widget.roomId),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: SafeArea(
-        child: StreamBuilder<Map<String, dynamic>?>(
-          stream: _controller.watchRoom(widget.roomId),
-          builder: (context, snapshot) {
-            final room = snapshot.data;
-            final viewers = (room?['viewer_count'] ?? 0) as num;
-            final diamonds = (room?['diamond_count'] ?? 0) as num;
-            final gifts = (room?['gift_count'] ?? 0) as num;
-            final giftUsd = (room?['gift_total_usd'] ?? 0) as num;
-            final shares = (room?['share_count'] ?? 0) as num;
-            final title = (room?['title'] ?? widget.roomTitle).toString();
-            final hostId =
-                widget.creatorUserId ?? room?['host_id']?.toString();
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildFullCameraLayer(),
+          SafeArea(
+            child: StreamBuilder<Map<String, dynamic>?>(
+              stream: _controller.watchRoom(widget.roomId),
+              builder: (context, snapshot) {
+                final room = snapshot.data;
+                final viewers = (room?['viewer_count'] ?? 0) as num;
+                final diamonds = (room?['diamond_count'] ?? 0) as num;
+                final gifts = (room?['gift_count'] ?? 0) as num;
+                final giftUsd = (room?['gift_total_usd'] ?? 0) as num;
+                final shares = (room?['share_count'] ?? 0) as num;
+                final title = (room?['title'] ?? widget.roomTitle).toString();
+                final hostId =
+                    widget.creatorUserId ?? room?['host_id']?.toString();
 
-            return Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                return Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.redAccent,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          'LIVE',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.redAccent,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'LIVE',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
-                        ),
+                          IconButton(
+                            onPressed: _busy ? null : _closeLive,
+                            icon: const Icon(Icons.close, color: Colors.white),
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        onPressed: _busy ? null : _closeLive,
-                        icon: const Icon(Icons.close, color: Colors.white),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _metricBadge('Viewers', '$viewers'),
+                          _metricBadge('Diamonds', '$diamonds'),
+                          _metricBadge('Gifts', '$gifts'),
+                          _metricBadge(
+                            'Gift USD',
+                            '\$${giftUsd.toStringAsFixed(2)}',
+                          ),
+                          _metricBadge('Shares', '$shares'),
+                        ],
+                      ),
+                      const Spacer(),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.end,
+                        children: [
+                          if (widget.isHost) ...[
+                            ElevatedButton.icon(
+                              onPressed: _stageReady ? _flipCamera : null,
+                              icon: const Icon(Icons.cameraswitch, size: 18),
+                              label: const Text('Flip'),
+                            ),
+                            ElevatedButton.icon(
+                              onPressed: _stageReady ? _toggleMic : null,
+                              icon: Icon(
+                                _muted ? Icons.mic_off : Icons.mic,
+                                size: 18,
+                              ),
+                              label: Text(_muted ? 'Unmute' : 'Mute'),
+                            ),
+                          ],
+                          ElevatedButton.icon(
+                            onPressed: () => NbLiveGiftSheet.show(
+                              context,
+                              roomId: widget.roomId,
+                              creatorUserId: hostId,
+                            ),
+                            icon: const Icon(Icons.card_giftcard, size: 18),
+                            label: const Text('Send Gift'),
+                          ),
+                          ElevatedButton.icon(
+                            onPressed: () => NbLiveGuestPanel.show(
+                              context,
+                              roomId: widget.roomId,
+                            ),
+                            icon: const Icon(Icons.groups, size: 18),
+                            label: const Text('Guests'),
+                          ),
+                          ElevatedButton.icon(
+                            onPressed: _openInviteDialog,
+                            icon: const Icon(Icons.person_add, size: 18),
+                            label: const Text('Invite'),
+                          ),
+                          ElevatedButton.icon(
+                            onPressed: () => _shareRoom(shares.toInt()),
+                            icon: const Icon(Icons.share, size: 18),
+                            label: const Text('Share LIVE'),
+                          ),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.redAccent,
+                            ),
+                            onPressed: _busy ? null : _closeLive,
+                            child: Text(widget.isHost ? 'End LIVE' : 'Leave'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _metricBadge('Viewers', '$viewers'),
-                      _metricBadge('Diamonds', '$diamonds'),
-                      _metricBadge('Gifts', '$gifts'),
-                      _metricBadge(
-                        'Gift USD',
-                        '\$${giftUsd.toStringAsFixed(2)}',
-                      ),
-                      _metricBadge('Shares', '$shares'),
-                    ],
-                  ),
-                  const Spacer(),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.end,
-                    children: [
-                      ElevatedButton.icon(
-                        onPressed: () => NbLiveGiftSheet.show(
-                          context,
-                          roomId: widget.roomId,
-                          creatorUserId: hostId,
-                        ),
-                        icon: const Icon(Icons.card_giftcard, size: 18),
-                        label: const Text('Send Gift'),
-                      ),
-                      ElevatedButton.icon(
-                        onPressed: () => NbLiveGuestPanel.show(
-                          context,
-                          roomId: widget.roomId,
-                        ),
-                        icon: const Icon(Icons.groups, size: 18),
-                        label: const Text('Guests'),
-                      ),
-                      ElevatedButton.icon(
-                        onPressed: _openInviteDialog,
-                        icon: const Icon(Icons.person_add, size: 18),
-                        label: const Text('Invite'),
-                      ),
-                      ElevatedButton.icon(
-                        onPressed: () => _shareRoom(shares.toInt()),
-                        icon: const Icon(Icons.share, size: 18),
-                        label: const Text('Share LIVE'),
-                      ),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.redAccent,
-                        ),
-                        onPressed: _busy ? null : _closeLive,
-                        child: Text(widget.isHost ? 'End LIVE' : 'Leave'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -265,7 +383,7 @@ class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white12,
+        color: Colors.black54,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Text(
