@@ -18,9 +18,13 @@ jobs:
           if [ -f android/app/build.gradle ]; then sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/g; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/g' android/app/build.gradle; fi
       - name: Get packages
         run: flutter pub get
-      - name: Patch Agora CompileSDK
+      - name: Patch Agora and Iris SDK
         run: |
-          find "$HOME/.pub-cache" -path "*/agora_rtc_engine*/android/build.gradle*" -exec sed -i -E 's/compileSdkVersion[[:space:]]+[0-9]+/compileSdkVersion 35/g; s/compileSdk[[:space:]]*=[[:space:]]*[0-9]+/compileSdk = 35/g; s/compileSdk[[:space:]]+[0-9]+/compileSdk 35/g' {} +
+          for f in $(find "$HOME/.pub-cache" \( -path "*agora_rtc_engine*/android/build.gradle*" -o -path "*iris_method_channel*/android/build.gradle*" \)); do
+            sed -i -E 's/(compileSdkVersion[^0-9]*)[0-9]+/\135/g; s/(compileSdk[^0-9]*)[0-9]+/\135/g' "$f"
+            echo "Patched: $f"
+            grep -n "compileSdk" "$f" || true
+          done
       - name: Build APK
         run: flutter build apk --release
       - name: Upload APK
