@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'live_gift_sheet.dart';
+import 'live_guest_panel.dart';
 import 'live_room_controller.dart';
 
 class NbLiveSessionScreen extends StatefulWidget {
@@ -132,7 +133,6 @@ class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
       }
     }
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -224,6 +224,14 @@ class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
                         ),
                         icon: const Icon(Icons.card_giftcard, size: 18),
                         label: const Text('Send Gift'),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: () => NbLiveGuestPanel.show(
+                          context,
+                          roomId: widget.roomId,
+                        ),
+                        icon: const Icon(Icons.groups, size: 18),
+                        label: const Text('Guests'),
                       ),
                       ElevatedButton.icon(
                         onPressed: _openInviteDialog,
