@@ -17,6 +17,7 @@ import 'comment_sheet.dart';
 import 'video_speed_engine.dart';
 import 'settings_screen.dart';
 import 'nb_tok_hub_menu.dart';
+import 'nb_tok_splash.dart';
 
 const _projectId = 'rgcborrpqzsrqkgfyskt';
 const supabaseUrl = 'https://$_projectId.supabase.co';
@@ -29,7 +30,9 @@ Future<void> main() async {
   runApp(MaterialApp(
     debugShowCheckedModeBanner: false,
     navigatorObservers: [routeObserver],
-    home: const MainApp(),
+         home: const NbTokSplashScreen(nextScreen: MainApp()),
+   
+
   ));
 }
 
