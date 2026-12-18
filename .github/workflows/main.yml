@@ -26,7 +26,10 @@ jobs:
             grep -n "compileSdk" "$f" || true
           done
       - name: Build APK
-        run: flutter build apk --release
+        env:
+          AGORA_APP_ID: ${{ secrets.AGORA_APP_ID }}
+          AGORA_TEMP_TOKEN: ${{ secrets.AGORA_TEMP_TOKEN }}
+        run: flutter build apk --release --dart-define=AGORA_APP_ID="$AGORA_APP_ID" --dart-define=AGORA_TEMP_TOKEN="$AGORA_TEMP_TOKEN"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
