@@ -40,7 +40,14 @@ class NbTokHubMenuScreen extends StatelessWidget {
             accentColor: const Color(0xFFFF2D55),
             title: 'Live Social Hub',
             subtitle: 'Live rooms, diamond taps, gifts & viewers',
-            onTap: () => _open(context, const LiveSocialHubScreen()),
+                        onTap: () => _open(
+              context,
+              LiveSocialHubScreen(
+                hostUserId:
+                    Supabase.instance.client.auth.currentUser?.id ?? 'guest',
+              ),
+            ),
+
           ),
           const SizedBox(height: 12),
           _MenuCard(
