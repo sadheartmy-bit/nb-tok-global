@@ -1,6 +1,8 @@
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'live_agora_service.dart';
+import 'live_chat_like_overlay.dart';
 import 'live_gift_sheet.dart';
 import 'live_guest_panel.dart';
 import 'live_room_controller.dart';
@@ -26,6 +28,8 @@ class NbLiveSessionScreen extends StatefulWidget {
 class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
   final _controller = NbLiveRoomController();
   final _engineController = NbLiveEngineController();
+  final _client = Supabase.instance.client;
+
   bool _busy = false;
   bool _stageReady = false;
   bool _muted = false;
@@ -176,6 +180,7 @@ class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
       }
     }
   }
+
   Widget _buildFullCameraLayer() {
     final rtc = _engineController.engine;
     if (!_stageReady || rtc == null) {
@@ -230,6 +235,51 @@ class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
     );
   }
 
+  Widget _buildVerifiedGiftBanner() {
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: _client
+          .from('verified_payments')
+          .stream(primaryKey: ['id'])
+          .eq('room_id', widget.roomId)
+          .order('created_at', ascending: false)
+          .limit(1),
+      builder: (context, snapshot) {
+        final rows = snapshot.data ?? const [];
+        if (rows.isEmpty) return const SizedBox.shrink();
+        final latest = rows.first;
+        final usd = (latest['amount_usd'] as num?)?.toDouble() ?? 0.0;
+        if (usd <= 0) return const SizedBox.shrink();
+        final provider = (latest['provider'] ?? 'gift').toString().toUpperCase();
+
+        return Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xCCFF0050), Color(0xCCFF8F00)],
+            ),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.card_giftcard, color: Colors.white, size: 16),
+              const SizedBox(width: 6),
+              Text(
+                'Verified Gift: \$${usd.toStringAsFixed(2)} ($provider)',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -248,6 +298,7 @@ class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
                 final gifts = (room?['gift_count'] ?? 0) as num;
                 final giftUsd = (room?['gift_total_usd'] ?? 0) as num;
                 final shares = (room?['share_count'] ?? 0) as num;
+                final likes = (room?['like_count'] ?? 0) as num;
                 final title = (room?['title'] ?? widget.roomTitle).toString();
                 final hostId =
                     widget.creatorUserId ?? room?['host_id']?.toString();
@@ -271,8 +322,7 @@ class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
                             child: const Text(
                               'LIVE',
                               style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
+                                color: Colors.white,                                fontWeight: FontWeight.bold,
                                 fontSize: 12,
                               ),
                             ),
@@ -311,7 +361,13 @@ class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
                           _metricBadge('Shares', '$shares'),
                         ],
                       ),
+                      _buildVerifiedGiftBanner(),
                       const Spacer(),
+                      NbLiveChatLikeOverlay(
+                        roomId: widget.roomId,
+                        likeCount: likes.toInt(),
+                      ),
+                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -397,3 +453,4 @@ class _NbLiveSessionScreenState extends State<NbLiveSessionScreen> {
     );
   }
 }
+
