@@ -171,17 +171,23 @@ class _NbLiveChatLikeOverlayState extends State<NbLiveChatLikeOverlay> {
               onTap: _sendRealLike,
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
+                  horizontal: 12,
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF0050),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF00E5FF), Color(0xFFFF0050)],
+                  ),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.favorite, color: Colors.white, size: 16),
+                    const Icon(
+                      Icons.diamond_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
                     const SizedBox(width: 4),
                     Text(
                       '${widget.likeCount}',
