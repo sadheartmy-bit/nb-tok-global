@@ -1,5 +1,6 @@
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class NbLiveEngineController {
   NbLiveEngineController({
@@ -12,6 +13,26 @@ class NbLiveEngineController {
   bool isFrontLens = true;
   bool isMuted = false;
 
+  Future<String> _fetchFreshToken({
+    required String channel,
+    required bool broadcaster,
+  }) async {
+    final res = await Supabase.instance.client.functions.invoke(
+      'agora-token',
+      body: {
+        'channelName': channel,
+        'uid': 0,
+        'isHost': broadcaster,
+      },
+    );
+    final data = res.data;
+    if (data is Map && data['ok'] == true && data['token'] is String) {
+      final token = (data['token'] as String).trim();
+      if (token.isNotEmpty) return token;
+    }
+    throw StateError('Failed to fetch Agora RTC token: $data');
+  }
+
   Future<void> openStage({
     required String channel,
     required bool broadcaster,
@@ -21,6 +42,11 @@ class NbLiveEngineController {
     }
     await closeStage();
 
+    final freshToken = await _fetchFreshToken(
+      channel: channel,
+      broadcaster: broadcaster,
+    );
+
     final rtc = createAgoraRtcEngine();
     await rtc.initialize(
       RtcEngineContext(
@@ -28,7 +54,6 @@ class NbLiveEngineController {
         channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
       ),
     );
-
     rtc.registerEventHandler(
       RtcEngineEventHandler(
         onUserJoined: (_, uid, __) {
@@ -38,6 +63,15 @@ class NbLiveEngineController {
           if (guestUid.value == uid) {
             guestUid.value = null;
           }
+        },
+        onTokenPrivilegeWillExpire: (connection, _) async {
+          try {
+            final renewed = await _fetchFreshToken(
+              channel: channel,
+              broadcaster: broadcaster,
+            );
+            await rtc.renewToken(renewed);
+          } catch (_) {}
         },
       ),
     );
@@ -72,7 +106,7 @@ class NbLiveEngineController {
     }
 
     await rtc.joinChannel(
-      token: const String.fromEnvironment('AGORA_TEMP_TOKEN'),
+      token: freshToken,
       channelId: channel,
       uid: 0,
       options: ChannelMediaOptions(
