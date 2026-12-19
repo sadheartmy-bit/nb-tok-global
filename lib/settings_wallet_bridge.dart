@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'live_rules_settings.dart';
 
 class NbCreatorWalletSnapshot {
   const NbCreatorWalletSnapshot({
@@ -133,6 +132,143 @@ class NbSettingsWalletBridge {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => const LiveRulesSettingsScreen(),
+      ),
+    );
+  }
+}
+
+class LiveRulesSettingsScreen extends StatefulWidget {
+  const LiveRulesSettingsScreen({super.key});
+
+  @override
+  State<LiveRulesSettingsScreen> createState() =>
+      _LiveRulesSettingsScreenState();
+}
+
+class _LiveRulesSettingsScreenState extends State<LiveRulesSettingsScreen> {
+  static const String _ownerEmail = 'sadheartmy@gmail.com';
+  static const List<int> _thresholds = <int>[0, 100, 500, 1000];
+  int _selectedFollowers = 1000;
+
+  bool get _isOwner {
+    final email = Supabase.instance.client.auth.currentUser?.email ?? '';
+    return email.trim().toLowerCase() == _ownerEmail;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0E0E12),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF0E0E12),
+        foregroundColor: Colors.white,
+        title: const Text('LIVE Rules & Safety'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFF16161A),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Minimum Follower Requirement',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Standard requirement: $_selectedFollowers followers to host LIVE.',
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+                if (_isOwner) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    children: _thresholds.map((value) {
+                      return ChoiceChip(
+                        label: Text('$value'),
+                        selected: _selectedFollowers == value,
+                        onSelected: (_) =>
+                            setState(() => _selectedFollowers = value),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          const _RuleItem(
+            title: '1. Age Restriction (18+ Only)',
+            detail: 'Hosts and co-hosts must be at least 18 years old.',
+          ),
+          const _RuleItem(
+            title: '2. Safe & Respectful Content',
+            detail: 'No violence, hate speech, harassment, or illegal acts.',
+          ),
+          const _RuleItem(
+            title: '3. Authentic Virtual Gifts',
+            detail:
+                'All gifts require verified payment; 30% creator / 70% platform split.',
+          ),
+          const _RuleItem(
+            title: '4. Copyright Protection',
+            detail: 'Stream only original audio, video, or licensed content.',
+          ),
+          const _RuleItem(
+            title: '5. Account Integrity',
+            detail:
+                'Violations may suspend LIVE access or freeze fraudulent payouts.',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RuleItem extends StatelessWidget {
+  const _RuleItem({required this.title, required this.detail});
+
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF16161A),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            detail,
+            style: const TextStyle(color: Colors.white60, fontSize: 12),
+          ),
+        ],
       ),
     );
   }
