@@ -126,7 +126,6 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
       {'id': 'payoneer', 'label': 'Payoneer'},
     ];
   }
-
   bool get _needsBankName =>
       _method == 'mobile_banking' ||
       _method == 'bank_account' ||
@@ -137,6 +136,24 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
 
   bool get _needsRoutingCode =>
       _method == 'bank_ifsc' || _method == 'swift_bank';
+
+  bool get _isLocalFastMethod =>
+      _method == 'esewa' ||
+      _method == 'khalti' ||
+      _method == 'upi' ||
+      _method == 'mobile_banking';
+
+  String get _estimatedArrivalText => _isLocalFastMethod
+      ? '2–3 business days'
+      : '3–5 business days';
+
+  String get _methodDisplayLabel {
+    final found = _methodsForCountry(_country)
+        .where((m) => m['id'] == _method)
+        .map((m) => m['label']!)
+        .toList();
+    return found.isNotEmpty ? found.first : _method.toUpperCase();
+  }
 
   String get _accountLabel {
     switch (_method) {
@@ -258,8 +275,225 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
     }
     return null;
   }
+  String _buildTransactionId() {
+    final now = DateTime.now().toUtc();
+    final y = now.year.toString();
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    final tail = (now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0');
+    return 'NBT-$y$m$d-$tail';
+  }
 
-  Future<void> _submitWithdraw() async {
+  String _maskAccount(String raw) {
+    final clean = raw.trim();
+    if (clean.length <= 4) return clean;
+    return '•••• ${clean.substring(clean.length - 4)}';
+  }
+
+  Future<bool> _showConfirmWithdrawalDialog(double amountUsd) async {
+    final bankName = _bankCtrl.text.trim();
+    final masked = _maskAccount(_accountCtrl.text);
+    final destination = bankName.isNotEmpty
+        ? '$_methodDisplayLabel ($bankName $masked)'
+        : '$_methodDisplayLabel ($masked)';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'Confirm Withdrawal',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _confirmRow('Withdrawal Amount', '\$${amountUsd.toStringAsFixed(2)}',
+                valueColor: Colors.greenAccent, bold: true),
+            const SizedBox(height: 8),
+            _confirmRow('Sources', 'LIVE + Content + Bonus'),
+            const SizedBox(height: 8),
+            _confirmRow('Payout Method', destination),
+            const SizedBox(height: 8),
+            _confirmRow('Service Fee', '\$0.00 (Free)'),
+            const SizedBox(height: 8),
+            _confirmRow('Estimated Arrival', _estimatedArrivalText,
+                valueColor: Colors.amberAccent, bold: true),
+            const Divider(color: Colors.white12, height: 22),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.blueGrey.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.35)),
+              ),
+              child: Text(
+                'Funds will arrive in your account within $_estimatedArrivalText after a 24-hour security review. Weekends and bank holidays are excluded.',
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFFF0050),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Confirm to Withdraw',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  Widget _confirmRow(String k, String v,
+      {Color valueColor = Colors.white, bool bold = false}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(k, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            v,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: valueColor,
+              fontSize: 12,
+              fontWeight: bold ? FontWeight.bold : FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showSuccessReceiptDialog({
+    required double amountUsd,
+    required String txId,
+    required String arrivalText,
+  }) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircleAvatar(
+              radius: 26,
+              backgroundColor: Colors.greenAccent,
+              child: Icon(Icons.check_rounded, color: Colors.black, size: 34),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Withdrawal Request Submitted',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '\$${amountUsd.toStringAsFixed(2)}',
+              style: const TextStyle(
+                color: Colors.greenAccent,
+                fontSize: 26,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Estimated arrival: $arrivalText',
+              style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+            ),
+            const Divider(color: Colors.white12, height: 22),
+            _timelineStep('1. Request Submitted', 'Completed just now', true),
+            const SizedBox(height: 8),
+            _timelineStep('2. Security Review & Processing', 'Takes up to 24 hours', false),
+            const SizedBox(height: 8),
+            _timelineStep('3. Funds Arrived in Account', 'Within $arrivalText', false),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.black,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.white12),
+              ),
+              child: Text(
+                'Transaction ID: $txId',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.cyanAccent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFFF0050),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Done', style: TextStyle(color: Colors.white)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _timelineStep(String title, String subtitle, bool active) {
+    return Row(
+      children: [
+        Icon(
+          active ? Icons.check_circle : Icons.radio_button_unchecked,
+          color: active ? Colors.greenAccent : Colors.white38,
+          size: 18,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title,
+                  style: TextStyle(
+                      color: active ? Colors.white : Colors.white70,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600)),
+              Text(subtitle,
+                  style: const TextStyle(color: Colors.white54, fontSize: 11)),
+            ],
+          ),
+        ),
+      ],
+    );
+   Future<void> _submitWithdraw() async {
     if (_submitting) return;
     final error = _validateInputs();
     if (error != null) {
@@ -267,17 +501,25 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
       return;
     }
 
+    final amountToWithdraw = _wallet.totalUsd;
+    final arrivalWindow = _estimatedArrivalText;
+    final ok = await _showConfirmWithdrawalDialog(amountToWithdraw);
+    if (!ok || !mounted) return;
+
     final holder = _holderCtrl.text.trim();
     final bank = _bankCtrl.text.trim();
     final account = _accountCtrl.text.trim();
     final routing = _routingCtrl.text.trim();
+    final txId = _buildTransactionId();
 
     final formattedAccount = [
+      'TxID: $txId',
       'Country: $_country',
       'Holder: $holder',
       if (_needsBankName && bank.isNotEmpty) 'Bank: $bank',
       'Account: $account',
       if (_needsRoutingCode && routing.isNotEmpty) 'Code: $routing',
+      'ETA: $arrivalWindow',
     ].join(' | ');
 
     setState(() => _submitting = true);
@@ -296,7 +538,11 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
       );
       await _loadData();
       if (mounted) {
-        _showNotice('Payout request submitted cleanly.');
+        await _showSuccessReceiptDialog(
+          amountUsd: amountToWithdraw,
+          txId: txId,
+          arrivalText: arrivalWindow,
+        );
       }
     } catch (e) {
       if (mounted) _showNotice('Withdraw error: $e');
@@ -398,7 +644,7 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _tile(
-                          'Content Balance',
+                          'Content & Bonus',
                           _wallet.contentMonetizationUsd,
                           Colors.cyanAccent,
                         ),
@@ -407,10 +653,26 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Total Available: \$${_wallet.totalUsd.toStringAsFixed(2)} (Min \$10.00)',
+                    'Total Unified Balance: \$${_wallet.totalUsd.toStringAsFixed(2)} (Min \$10.00)',
                     style: const TextStyle(
                       color: Colors.greenAccent,
                       fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: Colors.amberAccent.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: const Text(
+                      'Payout Schedule: LIVE Gifts + Content + Bonus combine into one balance. After a 24h security review, payouts arrive in 2–3 business days (Local Wallet/Bank) or 3–5 business days (International Bank/Card).',
+                      style: TextStyle(color: Colors.white70, fontSize: 11.5),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -489,13 +751,18 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
                         _submitting
                             ? 'Submitting...'
                             : 'Withdraw (\$${_wallet.totalUsd.toStringAsFixed(2)})',
+                        style: const TextStyle(
+                          color: Colors.white,
+ 
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
                   if (_history.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     const Text(
-                      'Recent Payout Requests',
+                      'Recent Payout Requests (2–5 Business Days)',
                       style: TextStyle(
                         color: Colors.white70,
                         fontSize: 13,
@@ -503,7 +770,7 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    ..._history.take(5).map((row) {
+                                         ..._history.take(5).map((row) {
                       final amt =
                           (row['amount_usd'] as num?)?.toDouble() ?? 0.0;
                       final status = (row['status'] ?? 'pending').toString();
@@ -511,7 +778,7 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
-                          '\$${amt.toStringAsFixed(2)} • $method • ${status.toUpperCase()}',
+                          'USD ${amt.toStringAsFixed(2)} • $method • ${status.toUpperCase()}',
                           style: const TextStyle(
                             color: Colors.white60,
                             fontSize: 12,
@@ -526,3 +793,4 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
     );
   }
 }
+                   
