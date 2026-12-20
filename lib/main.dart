@@ -30,9 +30,7 @@ Future<void> main() async {
   runApp(MaterialApp(
     debugShowCheckedModeBanner: false,
     navigatorObservers: [routeObserver],
-         home: const NbTokSplashScreen(nextScreen: MainApp()),
-   
-
+    home: const NbTokSplashScreen(nextScreen: MainApp()),
   ));
 }
 
@@ -146,7 +144,6 @@ class _MainAppState extends State<MainApp> {
     loadCachedData();
     fetchPublicPosts();
   }
-
   Future<void> loadCachedData() async {
     final prefs = await SharedPreferences.getInstance();
     final pic = prefs.getString('profile_pic');
@@ -242,6 +239,7 @@ class _MainAppState extends State<MainApp> {
       ),
     );
   }
+
   Future<void> _handlePreviewResult(String localPath, bool isVideo, bool isFront, Map<String, dynamic> result, {int? draftIdx}) async {
     final String action = result['action'] ?? 'post';
     if (action == 'draft') {
@@ -314,7 +312,6 @@ class _MainAppState extends State<MainApp> {
       try { if (File(localPath).existsSync()) File(localPath).deleteSync(); } catch (_) {}
     }
   }
-
   Future<void> _uploadWithLiveProgress(String localPath, bool isVideo, Map<String, dynamic> result) async {
     double progress = 0.05;
     String? uploadError;
@@ -405,7 +402,7 @@ class _MainAppState extends State<MainApp> {
     }
   }
 
-    Future<void> openSearchScreen({bool onlyPeople = false, bool onlySongs = false}) async {
+  Future<void> openSearchScreen({bool onlyPeople = false, bool onlySongs = false}) async {
     final selectedSong = await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => SearchScreen(onlyPeople: onlyPeople, onlySongs: onlySongs)),
@@ -475,24 +472,10 @@ class _MainAppState extends State<MainApp> {
         BottomNavigationBarItem(icon: Container(width: 46, height: 30, decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), gradient: const LinearGradient(colors: [Colors.cyanAccent, Colors.pinkAccent])), child: Container(margin: const EdgeInsets.symmetric(horizontal: 3), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)), child: const Icon(Icons.add, color: Colors.black))), label: 'Create'),
         const BottomNavigationBarItem(icon: Icon(Icons.bookmark), label: 'Saved'),
         const BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
-      ]),      floatingActionButton: FloatingActionButton(
-        backgroundColor: const Color(0xFFFF2D55),
-        foregroundColor: Colors.white,
-        tooltip: 'NB Tok Hub',
-        onPressed: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const NbTokHubMenuScreen(),
-            ),
-          );
-        },
-        child: const Icon(Icons.grid_view_rounded),
-            ),
+      ]),
     );
   }
-
   String _getThumbnailUrl(Post p) {
-
     if (p.isImage || p.url.isEmpty) return p.url;
     if (p.url.contains('https://cloudinary.com') && p.url.contains('/video/upload/')) {
       return p.url.replaceFirst('/video/upload/', '/video/upload/so_0,w_400,q_auto/').replaceAll(RegExp(r'\.(mp4|mov|webm|avi)$', caseSensitive: false), '.jpg');
@@ -543,7 +526,17 @@ class _MainAppState extends State<MainApp> {
     final totalViews = mine.fold<int>(0, (sum, p) => sum + p.views);
     return SafeArea(child: Column(children: [
       Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        const SizedBox(width: 40),
+        IconButton(
+          icon: const Icon(Icons.grid_view_rounded, color: Color(0xFFFF2D55), size: 26),
+          tooltip: 'NB Tok Hub & LIVE',
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const NbTokHubMenuScreen(),
+              ),
+            );
+          },
+        ),
         const Text('Profile', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
         IconButton(
           icon: const Icon(Icons.settings_outlined, color: Colors.white, size: 26),
@@ -572,15 +565,7 @@ class _MainAppState extends State<MainApp> {
         _statCol('$totalDiamonds 💎', 'Diamonds'),
         _statCol('$totalViews', 'Views'),
       ]),
-      Container(
-        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(color: Colors.grey[900], borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.cyanAccent.withValues(alpha: 0.4))),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          const Text('💎 Creator Goal: 10,000 Diamonds', style: TextStyle(color: Colors.cyanAccent, fontSize: 12, fontWeight: FontWeight.bold)),
-          Text('$totalDiamonds / 10,000', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-        ]),
-      ),
+      const SizedBox(height: 8),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
@@ -603,6 +588,7 @@ class _MainAppState extends State<MainApp> {
       ),
     ]));
   }
+
   Widget _buildDraftsGrid() {
     if (drafts.isEmpty) {
       return const Center(child: Text('No drafts saved yet 📁', style: TextStyle(color: Colors.grey)));
@@ -657,28 +643,6 @@ class _MainAppState extends State<MainApp> {
                 child: GestureDetector(
                   onTap: () async {
                     setState(() => drafts.removeAt(i));
-                    await saveDraftsToDisk();
-                    try { if (File(p).existsSync()) File(p).deleteSync(); } catch (_) {}
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                    child: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 16),
-                  ),
-                ),
-              ),
-            ]),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _profileTabBtn(String label, int idx) => GestureDetector(onTap: () => setState(() => profileSubTab = idx), child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(border: Border(bottom: BorderSide(color: profileSubTab == idx ? Colors.pinkAccent : Colors.transparent, width: 2))), child: Text(label, style: TextStyle(color: profileSubTab == idx ? Colors.white : Colors.grey, fontWeight: profileSubTab == idx ? FontWeight.bold : FontWeight.normal, fontSize: 13))));
-
-  Widget _statCol(String val, String label) => Column(children: [Text(val, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)), Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12))]);
-}
-
 class PreviewPage extends StatefulWidget {
   final String path;
   final bool isVideo, isFront;
@@ -782,7 +746,6 @@ class _PreviewPageState extends State<PreviewPage> {
     songCtrl.dispose();
     super.dispose();
   }
-
   @override
   Widget build(BuildContext context) {
     final double mirrorAngle = widget.isFront ? math.pi : 0.0;
@@ -1028,7 +991,6 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
     discCtrl.dispose();
     super.dispose();
   }
-
   void openLikedByList() {
     showModalBottomSheet(
       context: context,
@@ -1105,7 +1067,7 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
             ),
             ListTile(
               leading: const Icon(Icons.share, color: Colors.white70),
-              title: const Text('Share Link 🔗', style: const TextStyle(color: Colors.white)),
+              title: const Text('Share Link 🔗', style: TextStyle(color: Colors.white)),
               onTap: () {
                 Navigator.pop(context);
                 Share.share('Watch on NB Tok Global: ${widget.post.caption} ${widget.post.url}');
@@ -1123,7 +1085,7 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
               ),
               ListTile(
                 leading: const Icon(Icons.block, color: Colors.redAccent),
-                title: Text('Block ${widget.post.user} 🚫', style: const TextStyle(color: Colors.redAccent)),
+                title: Text('Block ${widget.post.user} 🚫', style: TextStyle(color: Colors.redAccent)),
                 onTap: () {
                   Navigator.pop(context);
                   widget.onBlockUser();
