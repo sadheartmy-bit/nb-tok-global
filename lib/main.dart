@@ -643,6 +643,27 @@ class _MainAppState extends State<MainApp> {
                 child: GestureDetector(
                   onTap: () async {
                     setState(() => drafts.removeAt(i));
+                    await saveDraftsToDisk();
+                    try { if (File(p).existsSync()) File(p).deleteSync(); } catch (_) {}
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                    child: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 16),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _profileTabBtn(String label, int idx) => GestureDetector(onTap: () => setState(() => profileSubTab = idx), child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(border: Border(bottom: BorderSide(color: profileSubTab == idx ? Colors.pinkAccent : Colors.transparent, width: 2))), child: Text(label, style: TextStyle(color: profileSubTab == idx ? Colors.white : Colors.grey, fontWeight: profileSubTab == idx ? FontWeight.bold : FontWeight.normal, fontSize: 13))));
+
+  Widget _statCol(String val, String label) => Column(children: [Text(val, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)), Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12))]);
+}
 class PreviewPage extends StatefulWidget {
   final String path;
   final bool isVideo, isFront;
@@ -945,36 +966,22 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
   }
 
   @override
-  void didPushNext() {
-    _pauseAllMedia();
-  }
+  void didPushNext() { _pauseAllMedia(); }
 
   @override
-  void didPopNext() {
-    if (widget.isTabActive && !isPaused) _resumeAllMedia();
-  }
+  void didPopNext() { if (widget.isTabActive && !isPaused) _resumeAllMedia(); }
 
   @override
   void didUpdateWidget(covariant PostView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isTabActive != widget.isTabActive) {
-      if (!widget.isTabActive) {
-        _pauseAllMedia();
-      } else if (!isPaused) {
-        _resumeAllMedia();
-      }
+      if (!widget.isTabActive) _pauseAllMedia();
+      else if (!isPaused) _resumeAllMedia();
     }
   }
 
-  void _pauseAllMedia() {
-    c?.pause();
-    _photoAudioPlayer?.pause();
-  }
-
-  void _resumeAllMedia() {
-    c?.play();
-    _photoAudioPlayer?.resume();
-  }
+  void _pauseAllMedia() { c?.pause(); _photoAudioPlayer?.pause(); }
+  void _resumeAllMedia() { c?.play(); _photoAudioPlayer?.resume(); }
 
   void _videoListener() {
     if (!mounted || c == null) return;
@@ -998,44 +1005,20 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
       builder: (_) => Padding(
         padding: const EdgeInsets.all(14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Diamonds (${widget.post.likes} 💎)', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-            const Divider(color: Colors.white12),
-            if (widget.post.likedBy.isEmpty)
-              const Padding(padding: EdgeInsets.all(20), child: Text('No Diamonds yet', style: TextStyle(color: Colors.grey)))
-            else
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: widget.post.likedBy.length,
-                  itemBuilder: (_, i) => ListTile(
-                    leading: const CircleAvatar(backgroundColor: Colors.cyanAccent, child: Icon(Icons.diamond, color: Colors.black, size: 18)),
-                    title: Text(widget.post.likedBy[i], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                    subtitle: const Text('NB Tok Creator', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                  ),
-                ),
-              ),
-          ],
-        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Diamonds (${widget.post.likes} 💎)', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+          const Divider(color: Colors.white12),
+          if (widget.post.likedBy.isEmpty)
+            const Padding(padding: EdgeInsets.all(20), child: Text('No Diamonds yet', style: TextStyle(color: Colors.grey)))
+          else
+            Flexible(child: ListView.builder(shrinkWrap: true, itemCount: widget.post.likedBy.length, itemBuilder: (_, i) => ListTile(leading: const CircleAvatar(backgroundColor: Colors.cyanAccent, child: Icon(Icons.diamond, color: Colors.black, size: 18)), title: Text(widget.post.likedBy[i], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)), subtitle: const Text('NB Tok Creator', style: TextStyle(color: Colors.grey, fontSize: 12))))),
+        ]),
       ),
     );
   }
 
   void openComments() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => RichCommentSheet(
-        comments: widget.post.comments,
-        onAddComment: (entry) {
-          setState(() => widget.post.comments.add(entry));
-          widget.onUpdate();
-        },
-      ),
-    );
+    showModalBottomSheet(context: context, isScrollControlled: true, backgroundColor: Colors.transparent, builder: (_) => RichCommentSheet(comments: widget.post.comments, onAddComment: (entry) { setState(() => widget.post.comments.add(entry)); widget.onUpdate(); }));
   }
 
   void openThreeDotMenu() {
@@ -1043,67 +1026,18 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
       context: context,
       backgroundColor: Colors.grey[900],
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
-      builder: (_) => SafeArea(
-        child: Wrap(
-          children: [
-            const Padding(padding: EdgeInsets.all(14), child: Center(child: Text('Options', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)))),
-            ListTile(
-              leading: const Icon(Icons.repeat_rounded, color: Colors.greenAccent),
-              title: Text(widget.post.isReposted ? 'Remove Repost' : 'Repost 🔁', style: const TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(context);
-                setState(() => widget.post.isReposted = !widget.post.isReposted);
-                widget.onUpdate();
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(widget.post.isReposted ? 'Reposted! 🔁' : 'Repost removed')));
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.duo, color: Colors.cyanAccent),
-              title: const Text('Duet / Use Sound 🎬', style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(context);
-                widget.onDuet(widget.post);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.share, color: Colors.white70),
-              title: const Text('Share Link 🔗', style: TextStyle(color: Colors.white)),
-              onTap: () {
-                Navigator.pop(context);
-                Share.share('Watch on NB Tok Global: ${widget.post.caption} ${widget.post.url}');
-              },
-            ),
-            const Divider(color: Colors.white12),
-            if (widget.post.user != '@nbtok_official') ...[
-              ListTile(
-                leading: const Icon(Icons.flag_outlined, color: Colors.orangeAccent),
-                title: const Text('Report Post 🚩', style: TextStyle(color: Colors.orangeAccent)),
-                onTap: () {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report submitted. Thank you! 🚩')));
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.block, color: Colors.redAccent),
-                title: Text('Block ${widget.post.user} 🚫', style: TextStyle(color: Colors.redAccent)),
-                onTap: () {
-                  Navigator.pop(context);
-                  widget.onBlockUser();
-                },
-              ),
-            ],
-            if (widget.onDelete != null)
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                title: const Text('Delete Post 🗑️', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
-                onTap: () {
-                  Navigator.pop(context);
-                  widget.onDelete!();
-                },
-              ),
-          ],
-        ),
-      ),
+      builder: (_) => SafeArea(child: Wrap(children: [
+        const Padding(padding: EdgeInsets.all(14), child: Center(child: Text('Options', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)))),
+        ListTile(leading: const Icon(Icons.repeat_rounded, color: Colors.greenAccent), title: Text(widget.post.isReposted ? 'Remove Repost' : 'Repost 🔁', style: const TextStyle(color: Colors.white)), onTap: () { Navigator.pop(context); setState(() => widget.post.isReposted = !widget.post.isReposted); widget.onUpdate(); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(widget.post.isReposted ? 'Reposted! 🔁' : 'Repost removed'))); }),
+        ListTile(leading: const Icon(Icons.duo, color: Colors.cyanAccent), title: const Text('Duet / Use Sound 🎬', style: const TextStyle(color: Colors.white)), onTap: () { Navigator.pop(context); widget.onDuet(widget.post); }),
+        ListTile(leading: const Icon(Icons.share, color: Colors.white70), title: const Text('Share Link 🔗', style: const TextStyle(color: Colors.white)), onTap: () { Navigator.pop(context); Share.share('Watch on NB Tok Global: ${widget.post.caption} ${widget.post.url}'); }),
+        const Divider(color: Colors.white12),
+        if (widget.post.user != '@nbtok_official') ...[
+          ListTile(leading: const Icon(Icons.flag_outlined, color: Colors.orangeAccent), title: const Text('Report Post 🚩', style: const TextStyle(color: Colors.orangeAccent)), onTap: () { Navigator.pop(context); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report submitted. Thank you! 🚩'))); }),
+          ListTile(leading: const Icon(Icons.block, color: Colors.redAccent), title: Text('Block ${widget.post.user} 🚫', style: const TextStyle(color: Colors.redAccent)), onTap: () { Navigator.pop(context); widget.onBlockUser(); }),
+        ],
+        if (widget.onDelete != null) ListTile(leading: const Icon(Icons.delete_outline, color: Colors.redAccent), title: const Text('Delete Post 🗑️', style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)), onTap: () { Navigator.pop(context); widget.onDelete!(); }),
+      ])),
     );
   }
 
@@ -1111,26 +1045,15 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
     setState(() {
       if (widget.post.isImage) {
         if (_photoAudioPlayer != null) {
-          if (isPaused) {
-            _photoAudioPlayer!.resume();
-            isPaused = false;
-          } else {
-            _photoAudioPlayer!.pause();
-            isPaused = true;
-          }
+          if (isPaused) { _photoAudioPlayer!.resume(); isPaused = false; }
+          else { _photoAudioPlayer!.pause(); isPaused = true; }
         }
       } else if (c != null && c!.value.isInitialized) {
-        if (c!.value.isPlaying) {
-          c!.pause();
-          isPaused = true;
-        } else {
-          c!.play();
-          isPaused = false;
-        }
+        if (c!.value.isPlaying) { c!.pause(); isPaused = true; }
+        else { c!.play(); isPaused = false; }
       }
     });
   }
-
   @override
   Widget build(BuildContext context) {
     final isOrig = widget.post.songName.contains('Original Sound');
@@ -1144,38 +1067,13 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
               ? Container(decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF0F2027), Color(0xFF2C5364)])), child: const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.public, size: 90, color: Colors.pinkAccent), SizedBox(height: 16), Text('NB Tok Global', style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.bold)), Text('Tap + below to post your first public video!', style: TextStyle(color: Colors.white70))])))
               : widget.post.isImage
                   ? Center(child: Image.network(widget.post.url, fit: BoxFit.contain))
-                  : (c != null && c!.value.isInitialized
-                      ? Center(child: AspectRatio(aspectRatio: c!.value.aspectRatio, child: VideoPlayer(c!)))
-                      : const SizedBox.shrink()),
+                  : (c != null && c!.value.isInitialized ? Center(child: AspectRatio(aspectRatio: c!.value.aspectRatio, child: VideoPlayer(c!))) : const SizedBox.shrink()),
         ),
       ),
       if (isPaused && !widget.post.isWelcome)
-        IgnorePointer(
-          child: Center(
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-              child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 64),
-            ),
-          ),
-        ),
+        IgnorePointer(child: Center(child: Container(padding: const EdgeInsets.all(16), decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle), child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 64)))),
       if (!widget.post.isWelcome)
-        IgnorePointer(
-          ignoring: true,
-          child: TikTokNetIndicator(
-            isVideoBuffering: !widget.post.isImage && (c == null || !c!.value.isInitialized || isBuffering),
-            onInternetRestored: () {
-              if (!widget.post.isImage && widget.post.url.isNotEmpty) {
-                setState(() {
-                  c = FastVideoCache.getController(widget.post.url);
-                  c!.initialize().then((_) {
-                    if (mounted) { setState(() => isBuffering = false); c!.setLooping(true); c!.play(); }
-                  });
-                });
-              }
-            },
-          ),
-        ),
+        IgnorePointer(ignoring: true, child: TikTokNetIndicator(isVideoBuffering: !widget.post.isImage && (c == null || !c!.value.isInitialized || isBuffering), onInternetRestored: () { if (!widget.post.isImage && widget.post.url.isNotEmpty) { setState(() { c = FastVideoCache.getController(widget.post.url); c!.initialize().then((_) { if (mounted) { setState(() => isBuffering = false); c!.setLooping(true); c!.play(); } }); }); } })),
       Positioned(bottom: 20, left: 16, right: 80, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Text(widget.post.user, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
@@ -1185,20 +1083,7 @@ class _PostViewState extends State<PostView> with SingleTickerProviderStateMixin
         const SizedBox(height: 4),
         Text(widget.post.caption, style: const TextStyle(color: Colors.white)),
         const SizedBox(height: 8),
-        GestureDetector(
-          onTap: () => widget.onUseSound(widget.post.songName, widget.post.effectiveSoundUrl),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white24)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(isOrig ? Icons.mic : Icons.music_note, color: Colors.cyanAccent, size: 16),
-              const SizedBox(width: 5),
-              Flexible(child: Text(widget.post.songName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600))),
-              const SizedBox(width: 6),
-              const Text('Use Sound', style: TextStyle(color: Colors.pinkAccent, fontSize: 11, fontWeight: FontWeight.bold)),
-            ]),
-          ),
-        ),
+        GestureDetector(onTap: () => widget.onUseSound(widget.post.songName, widget.post.effectiveSoundUrl), child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white24)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(isOrig ? Icons.mic : Icons.music_note, color: Colors.cyanAccent, size: 16), const SizedBox(width: 5), Flexible(child: Text(widget.post.songName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600))), const SizedBox(width: 6), const Text('Use Sound', style: TextStyle(color: Colors.pinkAccent, fontSize: 11, fontWeight: FontWeight.bold))]))),
       ])),
       Positioned(bottom: 20, right: 12, child: Column(children: [
         IconButton(icon: Icon(widget.post.isLiked ? Icons.diamond : Icons.diamond_outlined, color: widget.post.isLiked ? Colors.cyanAccent : Colors.white, size: 32), onPressed: () { setState(() { widget.post.isLiked = !widget.post.isLiked; widget.post.likes += widget.post.isLiked ? 1 : -1; if (widget.post.isLiked) { if (!widget.post.likedBy.contains('@nbtok_official')) widget.post.likedBy.insert(0, '@nbtok_official'); } else { widget.post.likedBy.remove('@nbtok_official'); } }); widget.onUpdate(); }),
