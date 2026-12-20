@@ -493,6 +493,7 @@ class _NbCreatorWalletSheetState extends State<NbCreatorWalletSheet> {
         ),
       ],
     );
+  }
    Future<void> _submitWithdraw() async {
     if (_submitting) return;
     final error = _validateInputs();
