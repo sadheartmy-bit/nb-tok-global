@@ -657,6 +657,80 @@ class _CriteriaDetailPage extends StatelessWidget {
             _lockRow('4. 18+ Age & Zero Policy Violations', 'Verified', true),
             _lockRow('5. AdMob & Video RPM Revenue Share',
                 followers >= 5000 && views >= 150000 ? 'Unlocked' : 'Locked',
+                               ] else if (isFollowers) ...[
+            _lockRow('10 – 1,000 Followers (0.2¢ / follower)',
+                followers >= 10 ? 'Unlocked (\$0.002)' : '$followers / 10',
+                followers >= 10),
+            _lockRow('1,001 – 5,000 Followers (0.3¢ / follower)',
+                followers > 1000 ? 'Unlocked (\$0.003)' : '$followers / 1,001',
+                followers > 1000),
+            _lockRow('5,001 – 20,000 Followers (0.5¢ / follower)',
+                followers > 5000 ? 'Unlocked (\$0.005)' : '$followers / 5,001',
+                followers > 5000),
+            _lockRow('20,001 – 1,00,000 Followers (0.8¢ / follower)',
+                followers > 20000 ? 'Unlocked (\$0.008)' : '$followers / 20,001',
+                followers > 20000),
+            _lockRow('1,00,000+ Followers (1.0¢ / follower + VIP)',
+                followers > 100000 ? 'Unlocked (\$0.010)' : '$followers / 100,000',
+                followers > 100000),
+          ] else ...[
+            _lockRow('1. Minimum 1,000 Followers for LIVE',
+                followers >= 1000 ? 'Unlocked' : '$followers / 1,000',
+                followers >= 1000),
+            _lockRow('2. 18+ Age Verification Completed', 'Verified', true),
+            _lockRow('3. Minimum 5 Public Original Videos',
+                '$videoCount / 5', videoCount >= 5),
+            _lockRow('4. Clean Account (Zero Policy Strikes)', 'Verified', true),
+            _lockRow('5. Minimum Payout Threshold (\$10.00)',
+                giftUsd >= 10 ? 'Unlocked' : 'Locked (<\$10)', giftUsd >= 10),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _lockRow(String label, String status, bool isUnlocked) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+            color: isUnlocked
+                ? const Color(0xFF16A34A)
+                : const Color(0xFFE5E7EB)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
+            color: isUnlocked
+                ? const Color(0xFF16A34A)
+                : const Color(0xFF9CA3AF),
+            size: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Text(label,
+                  style: const TextStyle(
+                      color: Color(0xFF161823),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600))),
+          Text(status,
+              style: TextStyle(
+                  color: isUnlocked
+                      ? const Color(0xFF16A34A)
+                      : const Color(0xFF6B7280),
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+}
+
+
 class _VerificationAndSubPage extends StatefulWidget {
   final bool isVerification;
   final int followers, views, videoCount;
