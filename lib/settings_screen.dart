@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'go_live_stage.dart';
 import 'settings_wallet_bridge.dart';
+import 'settings_wallet_sheet.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -13,8 +14,8 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _sb = Supabase.instance.client;
-  final _bridge = CreatorWalletSync();
-  CreatorWalletSnapshot _wallet = CreatorWalletSnapshot.empty();
+  double _liveGiftUsd = 0.0;
+  double _contentBonusUsd = 0.0;
   bool _loading = true;
 
   int _views = 0;
@@ -35,8 +36,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadAll() async {
     setState(() => _loading = true);
     try {
-      final snap = await _bridge.loadWallet();
       final uid = _sb.auth.currentUser?.id;
+      double giftBal = 0.0, contentBal = 0.0;
       int v = 0, l = 0, c = 0, vCount = 0, realFollowers = 0;
 
       final posts = await _sb
@@ -52,6 +53,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
       if (uid != null) {
         try {
+          final w = await _sb
+              .from('wallets')
+              .select('live_gift_balance, content_bonus_balance')
+              .eq('user_id', uid)
+              .maybeSingle();
+          giftBal = (w?['live_gift_balance'] as num?)?.toDouble() ?? 0.0;
+          contentBal = (w?['content_bonus_balance'] as num?)?.toDouble() ?? 0.0;
+        } catch (_) {}
+
+        try {
           final fRows = await _sb
               .from('follows')
               .select('follower_id')
@@ -64,20 +75,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final fgCount = (prefs.getStringList('following_list') ?? []).length;
       final expMs = prefs.getInt('verify_expires_ms') ?? 0;
       final nowMs = DateTime.now().millisecondsSinceEpoch;
-      final activeVerify = expMs > 0 && nowMs <= expMs;
-      final expiredVerify = expMs > 0 && nowMs > expMs;
 
       if (mounted) {
         setState(() {
-          _wallet = snap;
+          _liveGiftUsd = giftBal;
+          _contentBonusUsd = contentBal;
           _views = v;
           _likes = l;
           _comments = c;
           _videoCount = vCount;
           _followers = realFollowers;
           _following = fgCount;
-          _isVerified = activeVerify;
-          _isVerifyExpired = expiredVerify;
+          _isVerified = expMs > 0 && nowMs <= expMs;
+          _isVerifyExpired = expMs > 0 && nowMs > expMs;
           _loading = false;
         });
       }
@@ -98,7 +108,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   double get _myCombinedBalance =>
-      _wallet.contentBonusUsd + _followerCentUsd + _wallet.liveGiftUsd;
+      _contentBonusUsd + _followerCentUsd + _liveGiftUsd;
 
   void _openAnalytics() {
     Navigator.push(
@@ -124,13 +134,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
           followers: _followers,
           views: _views,
           videoCount: _videoCount,
-          contentUsd: _wallet.contentBonusUsd,
+          contentUsd: _contentBonusUsd,
           followerUsd: _followerCentUsd,
-          giftUsd: _wallet.liveGiftUsd,
+          giftUsd: _liveGiftUsd,
         ),
       ),
     );
   }
+
+  void _openWithdrawSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.black,
+      builder: (_) => const NbCreatorWalletSheet(),
+    ).then((_) => _loadAll());
+  }
+
   @override
   Widget build(BuildContext context) {
     final canWithdraw = _myCombinedBalance >= 10.0;
@@ -143,13 +163,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         elevation: 0.5,
         title: Row(
           children: [
-            const Text(
-              'Settings & Creator Studio',
-              style: TextStyle(
-                  color: Color(0xFF161823),
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold),
-            ),
+            const Text('Settings & Creator Studio',
+                style: TextStyle(
+                    color: Color(0xFF161823),
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold)),
             if (_isVerified) ...[
               const SizedBox(width: 6),
               const Icon(Icons.verified_rounded,
@@ -205,7 +223,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Text(
                     _loading
                         ? '...'
-                        : '\$${_myCombinedBalance.toStringAsFixed(3)} USD',
+                        : 'USD ${_myCombinedBalance.toStringAsFixed(3)}',
                     style: const TextStyle(
                         color: Color(0xFF161823),
                         fontSize: 32,
@@ -213,7 +231,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Content: \$${_wallet.contentBonusUsd.toStringAsFixed(2)} • Followers: \$${_followerCentUsd.toStringAsFixed(3)} ${followerUnlocked ? "(🔓)" : "(🔒)"} • Gifts: \$${_wallet.liveGiftUsd.toStringAsFixed(2)}',
+                    'Content: ${_contentBonusUsd.toStringAsFixed(2)} • Followers: ${_followerCentUsd.toStringAsFixed(3)} ${followerUnlocked ? "(🔓)" : "(🔒)"} • Gifts: ${_liveGiftUsd.toStringAsFixed(2)}',
                     style: const TextStyle(
                         color: Color(0xFF78350F),
                         fontSize: 11,
@@ -233,8 +251,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12)),
                       ),
-                      onPressed: () => _bridge.openWalletSheet(context,
-                          onRefresh: _loadAll),
+                      onPressed: _openWithdrawSheet,
                       icon: Icon(
                           canWithdraw
                               ? Icons.account_balance_wallet_rounded
@@ -242,7 +259,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           color: Colors.white,
                           size: 18),
                       label: const Text(
-                        'Withdraw / Payout Methods (Min \$10.00)',
+                        'Withdraw / Payout Methods (Min USD 10.00)',
                         style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -275,7 +292,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               iconColor: const Color(0xFFD97706),
               title: 'Content Monetization',
               subtitle: '5 Criteria • Tap to view locks',
-              amount: '\$${_wallet.contentBonusUsd.toStringAsFixed(2)}',
+              amount: 'USD ${_contentBonusUsd.toStringAsFixed(2)}',
               onTap: () => _openCriteria('content'),
             ),
             _menuCard(
@@ -286,7 +303,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               subtitle: followerUnlocked
                   ? 'Unlocked • Auto-earning per follower'
                   : 'Locked • Unlocks at 10 Followers',
-              amount: '\$${_followerCentUsd.toStringAsFixed(3)}',
+              amount: 'USD ${_followerCentUsd.toStringAsFixed(3)}',
               onTap: () => _openCriteria('followers'),
             ),
             _menuCard(
@@ -295,9 +312,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               iconColor: const Color(0xFFFE2C55),
               title: 'LIVE Gifts Balance',
               subtitle: '5 Criteria • Tap to view locks',
-              amount: '\$${_wallet.liveGiftUsd.toStringAsFixed(2)}',
+              amount: 'USD ${_liveGiftUsd.toStringAsFixed(2)}',
               onTap: () => _openCriteria('gifts'),
             ),
+
             const SizedBox(height: 18),
             const Text('VERIFICATION & SUBSCRIPTIONS',
                 style: TextStyle(
@@ -366,8 +384,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const GoLiveStageScreen())),
             ),
-            _menuCard(
-              icon: Icons.verified_user_outlined,
+            
+              
             _menuCard(
               icon: Icons.verified_user_outlined,
               iconBg: const Color(0xFFF3F4F6),
