@@ -673,8 +673,11 @@ class _CriteriaDetailPage extends StatelessWidget {
             _lockRow('3. Minimum 15 Original Public Videos',
                 '$videoCount / 15', videoCount >= 15),
             _lockRow('4. 18+ Age & Zero Policy Violations', 'Verified', true),
-            _lockRow('5. AdMob & Video RPM Revenue Share',
+                      _lockRow(
+                '5. AdMob & Video RPM Revenue Share',
                 followers >= 5000 && views >= 150000 ? 'Unlocked' : 'Locked',
+                followers >= 5000 && views >= 150000),
+
                                ] else if (isFollowers) ...[
             _lockRow('10 – 1,000 Followers (0.2¢ / follower)',
                 followers >= 10 ? 'Unlocked (\$0.002)' : '$followers / 10',
